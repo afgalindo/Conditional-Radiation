@@ -24,7 +24,8 @@ from Kinetic import Kinetic
 
 #Parameters
 eps=1.0         #epsilon
-sigma=10.0      #cross-section
+sigma=10.0      #opacity
+cv=0.1          #heat capacity
 #Define cross sectiom sigma
 #def sigma(x):
 #     return 1.0 #This data corresponds to periodic problem. See reference 
@@ -67,7 +68,7 @@ def main():
      basis=Basis(dgr)
      mesh=Mesh(N_x,x_left,x_right)
      quadrature=Quadrature(N)
-     kinetic=Kinetic(quadrature,basis,mesh)
+     kinetic=Kinetic(quadrature,basis,mesh,sigma,eps,cv,initial_datum)
 
 if __name__ == "__main__":
     main()
