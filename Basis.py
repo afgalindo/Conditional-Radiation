@@ -1,5 +1,6 @@
 #import libs
 import numpy as np
+from scipy.sparse import coo_matrix
 import math
 from Quadrature import Quadrature
 
@@ -11,7 +12,8 @@ class Basis:
         self.degree = degree
         self.right_basis = np.zeros((self.degree+1))#np.zeros((3*self.degree+1))
         self.left_basis = np.zeros((self.degree+1))
-        self.Volume= np.zeros((self.degree+1,self.degree+1))
+        self.Diag= np.zeros((self.degree+1,self.degree+1))
+        self.Stiff= np.zeros((self.degree+1,self.degree+1))
         self.initialize_data()
 
 #Computes the basis function i at the point x, in this case, normalized Legendre polynomials.
@@ -98,18 +100,26 @@ class Basis:
 
     # Initialize the basis lists and matrices.
     def initialize_data(self):
-        quadrature=Quadrature(4)
-        #Initialize vectors that will contain the computations.
-        for l in range(self.degree + 1):
-            self.left_basis[l]=self.basis_at(l,-1.0)
-            self.right_basis[l]=self.basis_at(l,1.0)
-        #Initializes the Volume integral. 
-        for m in range(self.degree+1):
-            for n in range(self.degree+1):
-                volume=0.0
-                for point in range(4):
-                    volume+=self.dx_basis_at(m,quadrature.g[point])*self.basis_at(n,quadrature.g[point])*quadrature.w[point]
-                self.Volume[m][n]=volume                    
-    
+        # Quadrature initialization
+        quadrature = Quadrature(3)
+        g, w = quadrature.g, quadrature.w  # Nodes and weights for quadrature
 
+        # Precompute basis values at -1 and 1 for left and right boundaries
+        self.left_basis = [self.basis_at(l, -1.0) for l in range(self.degree + 1)]
+        self.right_basis = [self.basis_at(l, 1.0) for l in range(self.degree + 1)]
+
+        # Initialize diagonal matrix (D)
+        for m in range(self.degree + 1):
+            for n in range(self.degree + 1):
+                # Compute volume integral using quadrature
+                volume = np.sum(
+                    self.dx_basis_at(m, g) * self.basis_at(n, g) * w
+                 )
+                # Update diagonal matrix
+                self.Diag[m, n] = volume - self.right_basis[m] * self.right_basis[n]
+
+        # Compute stiffness matrix (Stiff) using outer product
+        self.Stiff = np.outer(self.left_basis, self.right_basis)
+
+      
         

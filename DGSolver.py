@@ -6,13 +6,13 @@ from Residual import Residual
 
 
 class DGSolver:
-    def __init__(self,mesh, basis,quadrature):
+    def __init__(self,mesh,basis,quadrature,sigma,cv,eps):
         self.mesh=mesh
         self.N_x=self.mesh.N_x
         self.basis=basis
         self.k=self.basis.degree
         self.quadrature=quadrature                      
-        self.residual=Residual(mesh, basis,quadrature)
+        self.residual=Residual(mesh,basis,quadrature,sigma,cv,eps)
         # Define parameter
     #Computes dt in each time step.
     def compute_dt(self,current_time, T):
@@ -22,15 +22,16 @@ class DGSolver:
            dt = T - current_time
        return dt
 
-    def compute_RK(self, advection_coefficient,u, dt): # runge-kutta
+    def compute_RK(self,Er,F, dt): # runge-kutta
         #------------------------------------------------------------------
         # RK-step                                                         #
         #------------------------------------------------------------------
-        u1 =u + dt *self.residual.Compute_Residual(advection_coefficient,u)
-        u2 = 0.75*u + 0.25*u1 + 0.25*dt*self.residual.Compute_Residual(advection_coefficient,u1)
-        u_next = (1.0/3.0)*u + (2.0/3.0)*u2 + (2.0/3.0)*dt*self.residual.Compute_Residual(advection_coefficient,u2)  
-        u[:]=u_next
-        return u
+        Er_next =Er + dt*self.residual.Compute_Residual_Er(Er)  
+        Er[:]=Er_next
+        #-------------------------------------------------------------------
+        F_next  =F + dt*self.residual.Compute_Residual_F(F)
+        F[:]=F_next
+        return Er, F
         
     # def compute_dg_solution(self,u,advection_coefficient,T):
     #      current_time=0.0

@@ -4,6 +4,7 @@
 
 #-----------------------------------------------------------------------------------------------------------------------------
 import numpy as np #import libraries that will be used
+from scipy.sparse import coo_matrix
 import math 
 #############
 #  Plotting #
@@ -24,30 +25,40 @@ from Kinetic import Kinetic
 
 #Parameters
 eps=1.0         #epsilon
-sigma=10.0      #opacity
+sigma=0.0       #opacity
 cv=0.1          #heat capacity
 #Define cross sectiom sigma
 #def sigma(x):
 #     return 1.0 #This data corresponds to periodic problem. See reference 
 #Initial conditions
-def init_T(x): #Initial temperature
-     return (3.0+np.sin(np.pi*x))/4.0
-
-def init_Er(x): #Initial radiation energy
-     return 2.0*init_T(x)**4
-
-def init_F(x): #Initial radiation flux
+#def init_T(x): #Initial temperature
+ #    return (3.0+np.sin(np.pi*x))/4.0
+def exact_rho(z,t): #exact rho, placeholder for now
      return 0.0
 
-def init_rho(x,mu): #This probably has to be precomputed
+def exact_Er(z,t): #Exact Er for testing purposes.
+     return np.sin(z)*(np.cos(t)+np.sin(t))
+
+def exact_F(z,t): #Exact F for testing purposes.
+     return np.cos(z)*(np.cos(t)-np.sin(t))
+
+def init_Er(z): #Initial radiation energy
+     return exact_Er(z,0.0)
+
+def init_F(z): #Initial radiation flux
+     return exact_F(z,0.0)
+
+def init_rho(z,mu): #This probably has to be precomputed
      return 0.5
 
-initial_datum=[init_rho,init_Er,init_F,init_T]
+#initial_datum=[init_rho,init_Er,init_F,init_T] # To be used when we implement the full system.
+initial_datum=[init_rho,init_Er,init_F] #Free streaming regime
+exact_datum  =[exact_rho,exact_Er,exact_F]
 
 
 #Physical space data x:
 x_left=0.0 		#Left limit interval [x_left,x_right]. 
-x_right=2.0 	#Right limit interval [x_left,x_right].
+x_right=2.0*np.pi 	#Right limit interval [x_left,x_right].
 
 
 
@@ -64,11 +75,12 @@ N=4	#Number of Gauss-Legendre quadrature points.
 #----------------------------------------------------------------------------------------------------------------------------
 
 def main():
-     Time=0.0 #Final time of the simulation.
+     Final_Time=1.0 #Final time of the simulation.
      basis=Basis(dgr)
      mesh=Mesh(N_x,x_left,x_right)
      quadrature=Quadrature(N)
-     kinetic=Kinetic(quadrature,basis,mesh,sigma,eps,cv,initial_datum)
+     kinetic=Kinetic(quadrature,mesh,basis,sigma,eps,cv,initial_datum,Final_Time)
+
 
 if __name__ == "__main__":
     main()

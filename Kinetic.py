@@ -1,26 +1,32 @@
 #Here I will solve for the coefficients. using Discontinuois Galerkin method
 import numpy as np
+import scipy as sp
 import math 
 from Mesh import Mesh
 from Basis import Basis
 from Quadrature import Quadrature
 from Residual import Residual
-
+from DGSolver import DGSolver
 #This will hold the int, right, and left bases. The parameter of this basis is the degree of the polynomial.
 #i.e Normalized Legendre Polynomials. 
 class Kinetic:
-    def __init__(self,quadrature,mesh,basis,sigma,epsilon,cv,initial_datum):
+    def __init__(self,quadrature,mesh,basis,sigma,epsilon,cv,initial_datum,Final_Time):
         #-----Classes--------------------#
-        self.residual=Residual(mesh, basis,quadrature)
+        self.residual=Residual(mesh, basis, quadrature,sigma,cv,epsilon)
+        self.dg =DGSolver(mesh, basis, quadrature,sigma,cv,epsilon)
         #---------------------------------
         #Initialize physics parameters
-        self.eps   =epsilon                 #Scale epsilon
+        self.eps   =epsilon                #Scale epsilon
         self.sigma =sigma                   #opacity
         self.cv    =cv                      #Heat capacity
         #---------------------------------
+        self.T     =Final_Time              #Tiempo final
         #---------------------------------
         #Initialize Numerical parameters
         #---------------------------------
+        self.quadrature = quadrature
+        self.mesh = mesh
+        self.basis = basis
         # Phase space discretization
         self.N         =self.quadrature.N_quad  #Gauss-Legendre quadrature
         self.g, self.w =self.quadrature.return_quadrature()
@@ -30,17 +36,18 @@ class Kinetic:
         #-----------------------------------
         # Initial datum.
         #-----------------------------------
-        self.init_rho=initial_datum[0]
+        #self.init_rho=initial_datum[0]
         self.init_Er =initial_datum[1]
         self.init_F  =initial_datum[2]
-        self.init_T  =initial_datum[3]
+        #self.init_T  =initial_datum[3]
         #----------------------------------------
         # Initialize rho as a list of zero arrays
         #----------------------------------------
-        self.rho =[np.zeros((self.N_x, self.k + 1)) for _ in range(self.N)]   
-        self.Er  =np.zeros((self.N_x,self.k+1)) #DG coefficients for the radiation energy Er. 
-        self.F   =np.zeros((self.N_x,self.k+1)) #DG coefficients for the radiation flux F.
-        self.T   =np.zeros((self.N_x,self.k+1)) #DG coefficients for the Temperature T. 
+        # Index map (i,p)--> i*(k+1)+p
+        #self.rho =[np.zeros(self.N_x*(self.k + 1)) for _ in range(self.N)]   
+        self.Er  =np.zeros(self.N_x*(self.k + 1)) #DG coefficients for the radiation energy Er. 
+        self.F   =np.zeros(self.N_x*(self.k + 1)) #DG coefficients for the radiation flux F.
+        #self.T   =np.zeros(self.N_x*(self.k + 1)) #DG coefficients for the Temperature T. 
         #----------------------------------------
         # Initialize data via L2-projection     
         #----------------------------------------
@@ -50,13 +57,25 @@ class Kinetic:
     # To initialize rho, we evaluate in a Gauss point and then L2-project
     # For Er, F, T we directly apply the L2-projection since they only depend on x.    
     def Initialize_Data(self):
-        #Initiralize rho
-        for i in range(self.N):
-            rho_i = lambda x: self.rho(x, self.g[i])
-            self.rho[i]=self.residual.L2_projection(rho_i)
+        #Initiralize rho        
+        #for i in range(self.N):
+        #    rho_i = lambda x: self.init_rho(x, self.g[i])  # Use initial density function `init_rho`
+        #    self.rho[i] = self.residual.L2_projection(rho_i)
         #Initialize Er
         self.Er =self.residual.L2_projection(self.init_Er)
         #Initialize F
         self.F  =self.residual.L2_projection(self.init_F)
         #Initialize T
-        self.T  =self.residual.L2_projection(self.init_T)
+        #elf.T  =self.residual.L2_projection(self.init_T)
+    
+    # Evolve kinetic quantities. 
+    def Evolve_Kinetic(self):
+        
+        while self.current_time <self.T:
+            #square=0.0
+            dt = self.dg.compute_dt(self.current_time,self.T)
+            for entry in range(self.N_Chaos+1):
+                self.Er, self.F=self.dg.compute_RK(self.Er,self.F,dt)
+            self.current_time+=dt
+
+    
