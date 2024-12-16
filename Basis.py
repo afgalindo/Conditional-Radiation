@@ -107,7 +107,7 @@ class Basis:
         # Precompute basis values at -1 and 1 for left and right boundaries
         self.left_basis = [self.basis_at(l, -1.0) for l in range(self.degree + 1)]
         self.right_basis = [self.basis_at(l, 1.0) for l in range(self.degree + 1)]
-
+        
         # Initialize diagonal matrix (D)
         for m in range(self.degree + 1):
             for n in range(self.degree + 1):
@@ -116,7 +116,7 @@ class Basis:
                     self.dx_basis_at(m, g) * self.basis_at(n, g) * w
                  )
                 # Update diagonal matrix
-                self.Diag[m, n] = volume - self.right_basis[m] * self.right_basis[n]
+                self.Diag[m, n] = volume- self.right_basis[m] * self.right_basis[n]
 
         # Compute stiffness matrix (Stiff) using outer product
         self.Stiff = np.outer(self.left_basis, self.right_basis)

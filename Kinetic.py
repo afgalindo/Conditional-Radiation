@@ -21,6 +21,8 @@ class Kinetic:
         self.cv    =cv                      #Heat capacity
         #---------------------------------
         self.T     =Final_Time              #Tiempo final
+        self.current_time=0.0                   #Current time in the simulation.
+
         #---------------------------------
         #Initialize Numerical parameters
         #---------------------------------
@@ -74,8 +76,9 @@ class Kinetic:
         while self.current_time <self.T:
             #square=0.0
             dt = self.dg.compute_dt(self.current_time,self.T)
-            for entry in range(self.N_Chaos+1):
-                self.Er, self.F=self.dg.compute_RK(self.Er,self.F,dt)
+            self.Er, self.F=self.dg.compute_RK(self.Er,self.F,dt)
+            #print(self.current_time)
             self.current_time+=dt
+            
 
     

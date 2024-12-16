@@ -1,5 +1,6 @@
 # Import necessary packages and classes
 #import libs
+import os
 import math
 import numpy as np
 from scipy.sparse import coo_matrix
@@ -84,6 +85,8 @@ class Residual:
 
         #Create the COO matrix 
         self.Evol_sparse_matrix_Er=coo_matrix((evol_data, (rows, cols)), shape=(self.N_elements*(self.k + 1), self.N_elements*(self.k + 1)))
+        
+        ##################################
         self.Evol_sparse_matrix_Er.data*=2.0/self.dx/self.eps
     #Given rho it computes the discretized Eddington factor.
     def Compute_Eddington_factor(self,rho):
@@ -96,14 +99,13 @@ class Residual:
         
         return eddington 
     #Computes residual for the energy.
-    def Compute_Residual_Er(self,Er):
-        dLEr=np.zeros(self.N_elements*(self.k + 1))
-        
-        dLEr=self.Evol_sparse_matrix_Er.dot(Er)                                             
-        return dLEr
-    #Computes residual for the flux F.
     def Compute_Residual_Er(self,F):
+        dLEr=np.zeros(self.N_elements*(self.k + 1))      
+        dLEr=self.Evol_sparse_matrix_Er.dot(F)                                             
+        return dLEr
+    #----------------------------------------------
+    #Computes residual for the flux F.
+    def Compute_Residual_F(self,Er):
         dLF=np.zeros(self.N_elements*(self.k + 1))
-        
-        dLF=self.Evol_sparse_matrix_Er.dot(F)                                             
+        dLF=self.Evol_sparse_matrix_Er.dot(Er)                                             
         return dLF
