@@ -85,8 +85,8 @@ class Output:
         
         plt.figure(figsize=(8,8))
         plt.plot(T, Y, label='Numerical solution')
-        #Y_exact=self.exact_Er(T,self.Final_Time)
-        Y_exact=[1.0]*len(T)
+        Y_exact=self.exact_Er(T,self.Final_Time)
+        #Y_exact=[1.0]*len(T)
         plt.plot(T, Y_exact,label='Exact solution')
         plt.legend()
         plt.savefig(f'{filename}.png')
@@ -99,8 +99,8 @@ class Output:
 
         plt.figure(figsize=(8,8))
         plt.plot(T, Y, label='Numerical solution')
-        #Y_exact=self.exact_F(T,self.Final_Time)
-        Y_exact=[0.0]*len(T)
+        Y_exact=self.exact_F(T,self.Final_Time)
+        #Y_exact=[0.0]*len(T)
         plt.plot(T, Y_exact,label='Exact solution')
         plt.legend()
         plt.savefig(f'{filename_two}.png')

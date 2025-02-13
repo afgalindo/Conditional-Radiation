@@ -63,10 +63,10 @@ class Residual:
         D_plus = self.basis.D_plus
         ###################################
         #This matrices are to used to evolve F
-        Diag_EvolF_E = self.basis.Diag_EvolF_E
-        Diag_EvolF_F = self.basis.Diag_EvolF_F
+        G      = self.basis.G
+        H      =self.basis.H
 
-        G_min = self.basis.G_min
+        G_min  = self.basis.G_min
         G_plus = self.basis.G_plus
 
         H_min = self.basis.H_min
@@ -85,8 +85,8 @@ class Residual:
                     cols.append(index_q)
                     evolE_F.append(C[p][q])
                     evolE_E.append(D[p][q])
-                    evolF_E.append(Diag_EvolF_E[p][q])
-                    evolF_F.append(Diag_EvolF_F[p][q])
+                    evolF_E.append(G[p][q])
+                    evolF_F.append(H[p][q])
         #Fill out the stiffness lower diagonal matrix
         for l in range(self.N_elements):
             if l==0:

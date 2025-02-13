@@ -38,10 +38,10 @@ def exact_rho(z,t): #exact rho, placeholder for now
      return 0.0
 
 def exact_Er(z,t): #Exact Er for testing purposes.
-     return 1.0#2.0*np.cos(z)*np.sin(np.pi/6-t/np.sqrt(3.0))
+     return 2.0*np.cos(z)*np.sin(np.pi/6-t/np.sqrt(3.0))
 
 def exact_F(z,t): #Exact F for testing purposes.
-     return 0.0#(2.0/np.sqrt(3.0))*np.sin(z)*np.cos(t/np.sqrt(3.0)-np.pi/6)
+     return (2.0/np.sqrt(3.0))*np.sin(z)*np.cos(t/np.sqrt(3.0)-np.pi/6)
 
 def init_Er(z): #Initial radiation energy
      return exact_Er(z,0.0)

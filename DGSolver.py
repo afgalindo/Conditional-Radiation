@@ -39,7 +39,7 @@ class DGSolver:
         F_next  = (1.0/3.0)*F + (2.0/3.0)*F_2 + (2.0/3.0)*dt*self.residual.Compute_Residual_F(Er_2,F_2)
         #------------------------------------------------------------------
         Er[:]=Er_next
-        F[:]=F_next
+        F[:]= F_next
         return Er, F
         
    

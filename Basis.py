@@ -18,8 +18,8 @@ class Basis:
         self.C_plus      = np.zeros((self.degree+1,self.degree+1)) #This is -0.5*C_plus in my notes
         self.D_min       = np.zeros((self.degree+1,self.degree+1)) #This is 0.5*D_min in my notes
         self.D_plus      = np.zeros((self.degree+1,self.degree+1)) #This is 0.5*D_plus in my notes
-        self.Diag_EvolF_E= np.zeros((self.degree+1,self.degree+1)) #This is S+0.5*C in my notes
-        self.Diag_EvolF_F= np.zeros((self.degree+1,self.degree+1)) #This is -D in my notes
+        self.G           = np.zeros((self.degree+1,self.degree+1)) #This is S+0.5*C in my notes
+        self.H           = np.zeros((self.degree+1,self.degree+1)) #This is -D in my notes
         self.G_min      = np.zeros((self.degree+1,self.degree+1)) #This is 0.5*C_min in my notes
         self.G_plus     = np.zeros((self.degree+1,self.degree+1)) #This is -0.5*C_plus in my notes
         self.H_min      = np.zeros((self.degree+1,self.degree+1)) #This is 0.5*D_min in my notes
@@ -127,15 +127,18 @@ class Basis:
                  )
                 # Update diagonal matrix
                 self.C[m, n] = 0.5*(self.left_basis[m] * self.left_basis[n]-self.right_basis[m] * self.right_basis[n])+volume
-                self.Diag_EvolF_E[m, n] = 0.5*((1.0/3.0)*self.left_basis[m] * self.left_basis[n]-(1.0/3.0)*self.right_basis[m] * self.right_basis[n])+volume/3.0
+                self.G[m, n] = (0.5*(self.left_basis[m] * self.left_basis[n]-self.right_basis[m] * self.right_basis[n])+volume)*(1.0/3.0)
         # Compute C_min matrix and C_plus matrix
         self.C_min  = 0.5*np.outer(self.left_basis, self.right_basis)
         self.C_plus = -self.C_min.T
         # Compute D_min matrix and D_plus matrix
         self.D      = -np.sqrt(1.0/3.0)*(np.outer(self.right_basis, self.right_basis)+np.outer(self.left_basis, self.left_basis))
         self.D_min  = np.sqrt(1.0/3.0)*np.outer(self.left_basis, self.right_basis)
-        self.D_plus = np.sqrt(1.0/3.0)*np.outer(self.right_basis, self.right_basis)
+        self.D_plus = self.D_min.T
         # Compute G_min matrix and G_plus matrix
         self.G_min = 0.5*np.outer(self.left_basis, self.right_basis)*(1.0/3.0)
         self.G_plus= -self.G_min.T
         #Compute H_min matrix and H_plus matrix
+        self.H     = -np.sqrt(1.0/3.0)*(np.outer(self.right_basis, self.right_basis)+np.outer(self.left_basis, self.left_basis))
+        self.H_min = np.outer(self.left_basis, self.right_basis)*np.sqrt(1.0/3.0)
+        self.H_plus= self.H_min.T
