@@ -38,10 +38,10 @@ def exact_rho(z,t): #exact rho, placeholder for now
      return 0.0
 
 def exact_Er(z,t): #Exact Er for testing purposes.
-     return np.sin(z)*(np.cos(t)+np.sin(t))
+     return 1.0#2.0*np.cos(z)*np.sin(np.pi/6-t/np.sqrt(3.0))
 
 def exact_F(z,t): #Exact F for testing purposes.
-     return np.cos(z)*(np.cos(t)-np.sin(t))
+     return 0.0#(2.0/np.sqrt(3.0))*np.sin(z)*np.cos(t/np.sqrt(3.0)-np.pi/6)
 
 def init_Er(z): #Initial radiation energy
      return exact_Er(z,0.0)
@@ -66,8 +66,8 @@ x_right=2.0*np.pi 	#Right limit interval [x_left,x_right].
 # Define discretization parameters. 
 # Discontinuous Galerkin method will be used to compute the coefficients(via solving a transport equation) of the chaos expansion. 
 # For phyisical 
-N_x=32  #Number of elements in the Galerkin discretization.
-dgr=2   #Degree of the piecewise polynomial basis. 
+N_x=100  #Number of elements in the Galerkin discretization.
+dgr=1   #Degree of the piecewise polynomial basis. 
 
 # For the angle part:
 N=4	#Number of Gauss-Legendre quadrature points.  

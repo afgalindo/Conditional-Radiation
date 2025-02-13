@@ -22,25 +22,27 @@ class DGSolver:
            dt = T - current_time
        return dt
 
-    def compute_RK(self,Er,F, dt): # runge-kutta
+    def compute_RK(self,Er,F, dt): # runge-kutta TVD3 RK 
         #------------------------------------------------------------------
         # RK-step                                                         #
         #------------------------------------------------------------------
-        Er_next =Er + dt*self.residual.Compute_Residual_Er(F)  
+        Er_1 = Er + dt*self.residual.Compute_Residual_Er(Er,F)  
         #------------------------------------------------------------------
-        F_next  =F + dt*self.residual.Compute_Residual_F(Er)
+        F_1  = F + dt*self.residual.Compute_Residual_F(Er,F)
+        #------------------------------------------------------------------
+        Er_2 = 0.75*Er + 0.25*Er_1 + 0.25*dt*self.residual.Compute_Residual_Er(Er_1,F_1)
+        #------------------------------------------------------------------
+        F_2  =  0.75*F + 0.25*F_1 + 0.25*dt*self.residual.Compute_Residual_F(Er_1,F_1)
+        #------------------------------------------------------------------
+        Er_next = (1.0/3.0)*Er + (2.0/3.0)*Er_2 + (2.0/3.0)*dt*self.residual.Compute_Residual_Er(Er_2,F_2)
+        #------------------------------------------------------------------
+        F_next  = (1.0/3.0)*F + (2.0/3.0)*F_2 + (2.0/3.0)*dt*self.residual.Compute_Residual_F(Er_2,F_2)
         #------------------------------------------------------------------
         Er[:]=Er_next
         F[:]=F_next
         return Er, F
         
-    # def compute_dg_solution(self,u,advection_coefficient,T):
-    #      current_time=0.0
-    #      while current_time <T:
-    #          dt = self.compute_dt(current_time,T)
-    #          self.compute_RK(advection_coefficient,u,dt)
-    #          current_time += dt
-    #      return u    
+   
     
     #Functions below for testing purpouses
     def evaluate(self, arr, xx): # this will calculate the summation of the (array * x^p) where degree p

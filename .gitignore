@@ -1,6 +1,8 @@
 ### Ignore the following extensions
 
 *.DS_Store
+*.txt
+*.png
 
 ## Ignore the following files:
 

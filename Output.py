@@ -29,10 +29,6 @@ class Output:
         #self.exact_T   = exact_datum[3]
         #-----------
         self.Final_Time = Final_Time
-    def test_1(self,x,t):
-        return -np.cos(x)*np.sin(t)+np.cos(t)*np.sin(x)
-    def test_2(self,x,t):
-        return np.cos(t)*np.cos(x)+np.sin(t)*np.sin(x)
 #Functions below for testing purpouses
     def evaluate(self, arr, xx): # this will calculate the summation of the (array * x^p) where degree p
         pol_sum = 0.0
@@ -90,7 +86,7 @@ class Output:
         plt.figure(figsize=(8,8))
         plt.plot(T, Y, label='Numerical solution')
         #Y_exact=self.exact_Er(T,self.Final_Time)
-        Y_exact=self.test_1(T,self.Final_Time)
+        Y_exact=[1.0]*len(T)
         plt.plot(T, Y_exact,label='Exact solution')
         plt.legend()
         plt.savefig(f'{filename}.png')
@@ -104,7 +100,7 @@ class Output:
         plt.figure(figsize=(8,8))
         plt.plot(T, Y, label='Numerical solution')
         #Y_exact=self.exact_F(T,self.Final_Time)
-        Y_exact=self.test_2(T,self.Final_Time)
+        Y_exact=[0.0]*len(T)
         plt.plot(T, Y_exact,label='Exact solution')
         plt.legend()
         plt.savefig(f'{filename_two}.png')

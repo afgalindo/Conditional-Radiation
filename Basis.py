@@ -11,9 +11,19 @@ class Basis:
     def __init__(self, degree):
         self.degree = degree
         self.right_basis = np.zeros((self.degree+1))#np.zeros((3*self.degree+1))
-        self.left_basis = np.zeros((self.degree+1))
-        self.Diag= np.zeros((self.degree+1,self.degree+1))
-        self.Stiff= np.zeros((self.degree+1,self.degree+1))
+        self.left_basis  = np.zeros((self.degree+1))
+        self.C           =np.zeros((self.degree+1,self.degree+1)) #This is S+0.5*C in my notes
+        self.D           = np.zeros((self.degree+1,self.degree+1)) #This is -D in my notes
+        self.C_min       = np.zeros((self.degree+1,self.degree+1)) #This is 0.5*C_min in my notes
+        self.C_plus      = np.zeros((self.degree+1,self.degree+1)) #This is -0.5*C_plus in my notes
+        self.D_min       = np.zeros((self.degree+1,self.degree+1)) #This is 0.5*D_min in my notes
+        self.D_plus      = np.zeros((self.degree+1,self.degree+1)) #This is 0.5*D_plus in my notes
+        self.Diag_EvolF_E= np.zeros((self.degree+1,self.degree+1)) #This is S+0.5*C in my notes
+        self.Diag_EvolF_F= np.zeros((self.degree+1,self.degree+1)) #This is -D in my notes
+        self.G_min      = np.zeros((self.degree+1,self.degree+1)) #This is 0.5*C_min in my notes
+        self.G_plus     = np.zeros((self.degree+1,self.degree+1)) #This is -0.5*C_plus in my notes
+        self.H_min      = np.zeros((self.degree+1,self.degree+1)) #This is 0.5*D_min in my notes
+        self.H_plus     = np.zeros((self.degree+1,self.degree+1)) #This is 0.5*D_plus in my notes 
         self.initialize_data()
 
 #Computes the basis function i at the point x, in this case, normalized Legendre polynomials.
@@ -108,7 +118,7 @@ class Basis:
         self.left_basis = [self.basis_at(l, -1.0) for l in range(self.degree + 1)]
         self.right_basis = [self.basis_at(l, 1.0) for l in range(self.degree + 1)]
         
-        # Initialize diagonal matrix (D)
+        # Compute diagonal matrix for evolution matrix
         for m in range(self.degree + 1):
             for n in range(self.degree + 1):
                 # Compute volume integral using quadrature
@@ -116,10 +126,16 @@ class Basis:
                     self.dx_basis_at(m, g) * self.basis_at(n, g) * w
                  )
                 # Update diagonal matrix
-                self.Diag[m, n] = volume- self.right_basis[m] * self.right_basis[n]
-
-        # Compute stiffness matrix (Stiff) using outer product
-        self.Stiff = np.outer(self.left_basis, self.right_basis)
-
-      
-        
+                self.C[m, n] = 0.5*(self.left_basis[m] * self.left_basis[n]-self.right_basis[m] * self.right_basis[n])+volume
+                self.Diag_EvolF_E[m, n] = 0.5*((1.0/3.0)*self.left_basis[m] * self.left_basis[n]-(1.0/3.0)*self.right_basis[m] * self.right_basis[n])+volume/3.0
+        # Compute C_min matrix and C_plus matrix
+        self.C_min  = 0.5*np.outer(self.left_basis, self.right_basis)
+        self.C_plus = -self.C_min.T
+        # Compute D_min matrix and D_plus matrix
+        self.D      = -np.sqrt(1.0/3.0)*(np.outer(self.right_basis, self.right_basis)+np.outer(self.left_basis, self.left_basis))
+        self.D_min  = np.sqrt(1.0/3.0)*np.outer(self.left_basis, self.right_basis)
+        self.D_plus = np.sqrt(1.0/3.0)*np.outer(self.right_basis, self.right_basis)
+        # Compute G_min matrix and G_plus matrix
+        self.G_min = 0.5*np.outer(self.left_basis, self.right_basis)*(1.0/3.0)
+        self.G_plus= -self.G_min.T
+        #Compute H_min matrix and H_plus matrix

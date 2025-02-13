@@ -28,7 +28,9 @@ class Residual:
         self.Number_Of_Quad_Points_x=3   #Number of quadrature in physical space (x)
         self.quadrature_in_x=Quadrature(self.Number_Of_Quad_Points_x) #quadrature for the integration in physical space x.
         self.gpx, self.wpx= self.quadrature_in_x.return_quadrature() #Gaussian quadrature in physical space x , nodes and weights.
-        self.Evol_sparse_matrix_Er=None
+        self.EvolE_F_sparse_matrix=None
+        self.EvolE_E_sparse_matrix=None
+        self.Evol_sparse_matrix_F=None
         self.Compute_Evol_sparse_matrix()
 
     def L2_projection(self, function): 
@@ -49,11 +51,29 @@ class Residual:
     
     #Construct evolution matrix for E and F (For now this is just for the test case)
     def Compute_Evol_sparse_matrix(self):
+        ###################################
+        #This matrices are to used to evolve E 
+        C      = self.basis.C
+        D      = self.basis.D
 
-        Diag  = self.basis.Diag
-        Stiff = self.basis.Stiff 
+        C_min  = self.basis.C_min
+        C_plus = self.basis.C_plus
+        
+        D_min  = self.basis.D_min
+        D_plus = self.basis.D_plus
+        ###################################
+        #This matrices are to used to evolve F
+        Diag_EvolF_E = self.basis.Diag_EvolF_E
+        Diag_EvolF_F = self.basis.Diag_EvolF_F
 
-        rows, cols, evol_data = [], [], []
+        G_min = self.basis.G_min
+        G_plus = self.basis.G_plus
+
+        H_min = self.basis.H_min
+        H_plus = self.basis.H_plus
+
+        ###################################
+        rows, cols, evolE_F, evolE_E, evolF_E, evolF_F = [], [], [], [], [], []
 
         #First fill out the diagonals. 
         for l in range(self.N_elements):
@@ -63,8 +83,11 @@ class Residual:
                     index_q=l*(self.k+1)+q
                     rows.append(index_p)
                     cols.append(index_q)
-                    evol_data.append(Diag[p][q])
-        #Fill out the stiffness matrix
+                    evolE_F.append(C[p][q])
+                    evolE_E.append(D[p][q])
+                    evolF_E.append(Diag_EvolF_E[p][q])
+                    evolF_F.append(Diag_EvolF_F[p][q])
+        #Fill out the stiffness lower diagonal matrix
         for l in range(self.N_elements):
             if l==0:
                 for p in range(self.k+1):
@@ -73,7 +96,10 @@ class Residual:
                         index_q=(self.N_elements-1)*(self.k+1)+q
                         rows.append(index_p)
                         cols.append(index_q)
-                        evol_data.append(Stiff[p][q])
+                        evolE_F.append(C_min[p][q])
+                        evolE_E.append(D_min[p][q])
+                        evolF_E.append(G_min[p][q])
+                        evolF_F.append(H_min[p][q])       
             else: 
                 for p in range(self.k+1):
                     for q in range(self.k+1):
@@ -81,14 +107,47 @@ class Residual:
                         index_q=(l-1)*(self.k+1)+q
                         rows.append(index_p)
                         cols.append(index_q)
-                        evol_data.append(Stiff[p][q])
-
+                        evolE_F.append(C_min[p][q])
+                        evolE_E.append(D_min[p][q])
+                        evolF_E.append(G_min[p][q])
+                        evolF_F.append(H_min[p][q]) 
+        #Fill out the stiffness upper diagonal matrix
+        for l in range(self.N_elements):
+            if l==self.N_elements-1:
+                for p in range(self.k+1):
+                    for q in range(self.k+1):
+                        index_p=(self.N_elements-1)*(self.k+1)+p
+                        index_q=q
+                        rows.append(index_p)
+                        cols.append(index_q)
+                        evolE_F.append(C_plus[p][q])
+                        evolE_E.append(D_plus[p][q])
+                        evolF_E.append(G_plus[p][q])
+                        evolF_F.append(H_plus[p][q])       
+            else: 
+                for p in range(self.k+1):
+                    for q in range(self.k+1):
+                        index_p=l*(self.k+1)+p
+                        index_q=(l+1)*(self.k+1)+q
+                        rows.append(index_p)
+                        cols.append(index_q)
+                        evolE_F.append(C_plus[p][q])
+                        evolE_E.append(D_plus[p][q])
+                        evolF_E.append(G_plus[p][q])
+                        evolF_F.append(H_plus[p][q])
         #Create the COO matrix 
-        self.Evol_sparse_matrix_Er=coo_matrix((evol_data, (rows, cols)), shape=(self.N_elements*(self.k + 1), self.N_elements*(self.k + 1)))
-        
+        self.EvolE_F_sparse_matrix=coo_matrix((evolE_F, (rows, cols)), shape=(self.N_elements*(self.k + 1), self.N_elements*(self.k + 1)))
+        self.EvolE_E_sparse_matrix=coo_matrix((evolE_E, (rows, cols)), shape=(self.N_elements*(self.k + 1), self.N_elements*(self.k + 1)))
+        ###################################
+        self.EvolF_E_sparse_matrix=coo_matrix((evolF_E, (rows, cols)), shape=(self.N_elements*(self.k + 1), self.N_elements*(self.k + 1)))
+        self.EvolF_F_sparse_matrix=coo_matrix((evolF_F, (rows, cols)), shape=(self.N_elements*(self.k + 1), self.N_elements*(self.k + 1)))
         ##################################
-        self.Evol_sparse_matrix_Er.data*=2.0/self.dx/self.eps
-    #Given rho it computes the discretized Eddington factor.
+        self.EvolE_F_sparse_matrix.data*=2.0/self.dx/self.eps
+        self.EvolE_E_sparse_matrix.data*=2.0/self.dx/self.eps
+        self.EvolF_E_sparse_matrix.data*=2.0/self.dx/self.eps
+        self.EvolF_F_sparse_matrix.data*=2.0/self.dx/self.eps
+        ##################################
+    #    #Given rho it computes the discretized Eddington factor.
     def Compute_Eddington_factor(self,rho):
 
         eddington=np.zeros(self.N_elements*(self.k + 1))
@@ -99,13 +158,17 @@ class Residual:
         
         return eddington 
     #Computes residual for the energy.
-    def Compute_Residual_Er(self,F):
+    def Compute_Residual_Er(self,Er,F):
         dLEr=np.zeros(self.N_elements*(self.k + 1))      
-        dLEr=self.Evol_sparse_matrix_Er.dot(F)                                             
+        dLEr_1=self.EvolE_F_sparse_matrix.dot(F)   
+        dLEr_2=self.EvolE_E_sparse_matrix.dot(Er)   
+        dLEr = dLEr_1+dLEr_2                                          
         return dLEr
     #----------------------------------------------
-    #Computes residual for the flux F.
-    def Compute_Residual_F(self,Er):
-        dLF=np.zeros(self.N_elements*(self.k + 1))
-        dLF=self.Evol_sparse_matrix_Er.dot(Er)                                             
+    #Computes residual for the energy.
+    def Compute_Residual_F(self,Er,F):
+        dLF=np.zeros(self.N_elements*(self.k + 1))      
+        dLF_1=self.EvolF_E_sparse_matrix.dot(Er)   
+        dLF_2=self.EvolF_F_sparse_matrix.dot(F)   
+        dLF = dLF_1+dLF_2                                          
         return dLF
