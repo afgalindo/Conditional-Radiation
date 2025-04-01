@@ -20,6 +20,9 @@ class Output:
         self.mesh=mesh                          #mesh class
         self.N_x=self.mesh.N_x                  #Number of elements in the physical space x.
         self.k=self.basis.degree                #Degree of piecewise polynomial degree basis.
+        #Mesh objects
+        self.range_x=self.mesh.range_x          #Range of the mesh
+        self.range_internal_x=self.mesh.range_internal_x #Range of the mesh
         #----------------
         # Exact solution
         #----------------
@@ -58,9 +61,9 @@ class Output:
         
         # Open a file to write the output
         with open(filename, 'w') as f:
-
-            for i in range(self.mesh.N_x):
-                
+            print(self.range_internal_x)
+            for i in self.range_internal_x: # Loop over the elements
+                # Extract the coefficients for evaluation
                 eval_coeff=np.zeros(self.k + 1) #extracts the coefficients for evaluation.
                 for l in range(self.k+1):
                         index=i*(self.k+1)+l

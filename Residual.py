@@ -22,6 +22,9 @@ class Residual:
         self.N_elements=mesh.N_x  #Accesing Number of elements from the mesh instance.
         self.dx=mesh.dx           #Accesing element size
         self.x=mesh.x             #Accesing central nodes of the mesh,
+        self.range_x=mesh.range_x #Accesing range of the mesh
+        self.range_internal_x=mesh.range_internal_x #Accesing range of the mesh
+        self.Ng=mesh.Ng           #Accesing number of ghost cells from the mesh instance.
         self.k=basis.degree       #Accesing polynomial degree of the piecewise basis from the Basis instance
         self.Number_Of_Quad_Points=quadrature.N_quad #Quadrature in phase space (angle)
         self.gp, self.wp=quadrature.return_quadrature()
@@ -34,17 +37,16 @@ class Residual:
         self.Compute_Evol_sparse_matrix()
 
     def L2_projection(self, function): 
-        Projected_f = np.zeros(self.N_elements*(self.k+1)) #Projected_f contains the coefficients of the projection. 
+        Projected_f = np.zeros((self.N_elements+2*self.Ng)*(self.k+1)) #Projected_f contains the coefficients of the projection. 
         
         # Perform integral calculations
-        for i in range(self.N_elements): 
+        for i in self.range_x: # Loop over the elements
             for l in range(self.k+1):
                 index=i*(self.k+1)+l
                 coefficient = 0.0 # initialize summation
                 for point in range(self.Number_Of_Quad_Points_x): 
                     xx=self.x[i]+self.gpx[point]*self.dx*0.5
                     coefficient +=function(xx)*self.basis.basis_at(l,self.gpx[point])*self.wpx[point] # find summation for each weigh1
-                
                 Projected_f[index] = coefficient# add summation to matrix
 
         return Projected_f # return the solution matrix C

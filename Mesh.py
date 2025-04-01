@@ -1,7 +1,8 @@
 import numpy as np
+
 class Mesh:
-    def __init__(self, Number_of_ghost_points,Number_of_Elements_x, Left_limit, Right_limit):
-        self.Ng               = Number_of_ghost_points # Number of ghost points
+    def __init__(self,Number_of_Elements_x,Number_of_ghost_cells, Left_limit, Right_limit):
+        self.Ng               = Number_of_ghost_cells # Number of ghost cells
         self.L                = Left_limit
         self.R                = Right_limit
         self.N_x              = Number_of_Elements_x # Number of elements in the physical space x

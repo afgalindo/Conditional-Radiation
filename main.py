@@ -68,7 +68,7 @@ x_right=2.0*np.pi 	#Right limit interval [x_left,x_right].
 # For phyisical 
 N_x=100  #Number of elements in the Galerkin discretization.
 dgr=1   #Degree of the piecewise polynomial basis. 
-
+N_g=1   #Number of ghost cells.
 # For the angle part:
 N=4	#Number of Gauss-Legendre quadrature points.  
 
@@ -76,9 +76,9 @@ N=4	#Number of Gauss-Legendre quadrature points.
 #----------------------------------------------------------------------------------------------------------------------------
 
 def main():
-     Final_Time=1.0 #Final time of the simulation.
+     Final_Time=0.0 #Final time of the simulation.
      basis=Basis(dgr)
-     mesh=Mesh(N_x,x_left,x_right)
+     mesh=Mesh(N_x,N_g,x_left,x_right)
      quadrature=Quadrature(N)
      kinetic=Kinetic(quadrature,mesh,basis,sigma,eps,cv,initial_datum,Final_Time)
      kinetic.Evolve_Kinetic()

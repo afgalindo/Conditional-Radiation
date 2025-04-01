@@ -34,6 +34,7 @@ class Kinetic:
         self.g, self.w =self.quadrature.return_quadrature()
         # Physical space discretization
         self.N_x       =self.mesh.N_x           #Number of elements in the physical space x.
+        self.Ng        =self.mesh.Ng             #Number of ghost cells.
         self.k         =self.basis.degree       #Polynomial degree basis.
         #-----------------------------------
         # Initial datum.
@@ -47,8 +48,8 @@ class Kinetic:
         #----------------------------------------
         # Index map (i,p)--> i*(k+1)+p
         #self.rho =[np.zeros(self.N_x*(self.k + 1)) for _ in range(self.N)]   
-        self.Er  =np.zeros(self.N_x*(self.k + 1)) #DG coefficients for the radiation energy Er. 
-        self.F   =np.zeros(self.N_x*(self.k + 1)) #DG coefficients for the radiation flux F.
+        self.Er  =np.zeros((self.N_x+2*self.Ng)*(self.k + 1)) #DG coefficients for the radiation energy Er. 
+        self.F   =np.zeros((self.N_x+2*self.Ng)*(self.k + 1)) #DG coefficients for the radiation flux F.
         #self.T   =np.zeros(self.N_x*(self.k + 1)) #DG coefficients for the Temperature T. 
         #----------------------------------------
         # Initialize data via L2-projection     
@@ -69,7 +70,8 @@ class Kinetic:
         self.F  =self.residual.L2_projection(self.init_F)
         #Initialize T
         #elf.T  =self.residual.L2_projection(self.init_T)
-    
+
+
     # Evolve kinetic quantities. 
     def Evolve_Kinetic(self):
         
