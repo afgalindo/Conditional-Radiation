@@ -2,7 +2,6 @@
 import numpy as np
 from scipy.sparse import coo_matrix
 import math
-from Quadrature import Quadrature
 
 #Contains methods for the basis
 #This will hold the int, right, and left bases. The parameter of this basis is the degree of the polynomial.
@@ -12,9 +11,15 @@ class Basis:
         self.degree = degree
         self.right_basis = np.zeros((self.degree+1))#np.zeros((3*self.degree+1))
         self.left_basis  = np.zeros((self.degree+1))
+        self.g, self.w   =  np.polynomial.legendre.leggauss(2)
         self.C           =np.zeros((self.degree+1,self.degree+1)) #This is S+0.5*C in my notes
         self.C_min       = np.zeros((self.degree+1,self.degree+1)) #This is 0.5*C_min in my notes
         self.C_plus      = np.zeros((self.degree+1,self.degree+1)) #This is -0.5*C_plus in my notes
+        self.precomputed_weights = np.zeros((self.degree + 1, self.degree + 1, len(self.g))) 
+        self.left_left_outer = np.zeros((self.degree+1,self.degree+1))
+        self.right_right_outer = np.zeros((self.degree+1,self.degree+1))    
+        self.left_right_outer = np.zeros((self.degree+1,self.degree+1))
+        self.right_left_outer = np.zeros((self.degree+1,self.degree+1))
         self.initialize_data()
 
 #Computes the basis function i at the point x, in this case, normalized Legendre polynomials.
@@ -101,24 +106,40 @@ class Basis:
 
     # Initialize the basis lists and matrices.
     def initialize_data(self):
-        # Quadrature initialization
-        quadrature = Quadrature(3)
-        g, w = quadrature.g, quadrature.w  # Nodes and weights for quadrature
+
 
         # Precompute basis values at -1 and 1 for left and right boundaries
         self.left_basis = [self.basis_at(l, -1.0) for l in range(self.degree + 1)]
         self.right_basis = [self.basis_at(l, 1.0) for l in range(self.degree + 1)]
         
+        #Precompute the outer products of basis functions.
+        self.left_left_outer = np.outer(self.left_basis, self.left_basis)
+        self.right_right_outer = np.outer(self.right_basis, self.right_basis)
+        self.left_right_outer = np.outer(self.left_basis, self.right_basis)
+        self.right_left_outer = self.left_right_outer.T
+        
+        # Precompute the product of weights and basis functions for efficiency
+        for point in range(len(self.g)):
+            for m in range(self.degree + 1):
+                for n in range(self.degree + 1):
+                    self.precomputed_weights[m, n, point] = (
+                            self.dx_basis_at(m, self.g[point]) *
+                            self.basis_at(n, self.g[point]) *
+                            self.w[point]
+                        )
         # Compute diagonal matrix for evolution matrix
         for m in range(self.degree + 1):
             for n in range(self.degree + 1):
-                # Compute volume integral using quadrature
-                volume = np.sum(
-                    self.dx_basis_at(m, g) * self.basis_at(n, g) * w
-                 )
-                # Update diagonal matrix
-                self.C[m, n] = 0.5*(self.left_basis[m] * self.left_basis[n]-self.right_basis[m] * self.right_basis[n])+volume
+                volume = np.sum([self.precomputed_weights[m, n, point]
+                                 for point in range(len(self.g))])
+                self.C[m, n] = 0.5 * (self.left_basis[m] * self.left_basis[n] - 
+                                      self.right_basis[m] * self.right_basis[n]) + volume
+                    
         # Compute C_min matrix and C_plus matrix
-        self.C_min  = 0.5*np.outer(self.left_basis, self.right_basis)
+        self.C_min  = 0.5*self.left_right_outer
         self.C_plus = -self.C_min.T
- 
+
+    #Evaluates the polynomial at the point xx. with coefficients arr.
+    def evaluate(self, arr, xx): # this will calculate the summation of the (array * x^p) where degree p
+        basis_values = np.array([self.basis_at(p,xx) for p in range(self.degree+1)])
+        return np.dot(arr, basis_values) #This will return the value of the polynomial at the point xx.

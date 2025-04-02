@@ -32,12 +32,7 @@ class Output:
         #self.exact_T   = exact_datum[3]
         #-----------
         self.Final_Time = Final_Time
-#Functions below for testing purpouses
-    def evaluate(self, arr, xx): # this will calculate the summation of the (array * x^p) where degree p
-        pol_sum = 0.0
-        for p in range(self.basis.degree+1): # degree k
-            pol_sum += arr[p] *self.basis.basis_at(p,xx)
-        return pol_sum
+        #-----------
 #############################################################
 #This will produce output for plotting purposes for now.    #
 # chaos_coeff, is a list that contains the DG coefficients  #
@@ -72,7 +67,7 @@ class Output:
                     xx=self.mesh.x[i]+0.5*self.mesh.dx*points_x[kx] #Compute x coordinate
                     #Create array per-cell to evaluate
                     #index function is given by 
-                    value=self.evaluate(eval_coeff,points_x[kx])
+                    value=self.basis.evaluate(eval_coeff,points_x[kx])
                     # Write xx,S y, and value to the file
                     f.write(f"{xx} {value}\n")
 
