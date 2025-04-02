@@ -79,7 +79,6 @@ class Kinetic:
             #square=0.0
             dt = self.dg.compute_dt(self.current_time,self.T)
             self.Er, self.F=self.dg.compute_RK(self.Er,self.F,dt)
-            #print(self.current_time)
             self.current_time+=dt
             
 

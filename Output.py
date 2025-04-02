@@ -61,7 +61,6 @@ class Output:
         
         # Open a file to write the output
         with open(filename, 'w') as f:
-            print(self.range_internal_x)
             for i in self.range_internal_x: # Loop over the elements
                 # Extract the coefficients for evaluation
                 eval_coeff=np.zeros(self.k + 1) #extracts the coefficients for evaluation.

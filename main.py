@@ -70,16 +70,16 @@ N_x=100  #Number of elements in the Galerkin discretization.
 dgr=1   #Degree of the piecewise polynomial basis. 
 N_g=1   #Number of ghost cells.
 # For the angle part:
-N=4	#Number of Gauss-Legendre quadrature points.  
-
+N=5	#Number of Gauss-Legendre quadrature points.  
+N_mu=10; #Number of angles in the discretization of the angle part.
 
 #----------------------------------------------------------------------------------------------------------------------------
 
 def main():
-     Final_Time=0.0 #Final time of the simulation.
+     Final_Time=1.0 #Final time of the simulation.
      basis=Basis(dgr)
      mesh=Mesh(N_x,N_g,x_left,x_right)
-     quadrature=Quadrature(N)
+     quadrature=Quadrature(3)
      kinetic=Kinetic(quadrature,mesh,basis,sigma,eps,cv,initial_datum,Final_Time)
      kinetic.Evolve_Kinetic()
      output=Output(kinetic,basis,mesh,exact_datum,Final_Time)

@@ -8,7 +8,7 @@ class Mesh:
         self.N_x              = Number_of_Elements_x # Number of elements in the physical space x
         self.dx               = ((self.R - self.L)/self.N_x) # dx is the size of the elements in the physical space x
         self.range_x          = np.arange(0,2*self.Ng+self.N_x)  #indexes of the physical space x
-        self.range_internal_x = np.arange(self.Ng,self.N_x+self.Ng-1)# Contains the center points of the interior cells.
+        self.range_internal_x = np.arange(self.Ng,self.N_x+self.Ng)# Contains the center points of the interior cells.
         self.x                = np.zeros((self.N_x+2*self.Ng)) # x_i array, contains the center points of the cells.
         self.construct_x() # construct the x_i array
         
