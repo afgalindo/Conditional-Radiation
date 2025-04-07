@@ -16,43 +16,47 @@ class DGSolver:
         # Define parameter
     #Computes dt in each time step.
     def compute_dt(self,current_time, T):
-       cfl = 0.1  #CFL constant
+       cfl = 0.001  #CFL constant
        dt = cfl * self.mesh.dx # define delta_t
        if current_time + dt > T:
            dt = T - current_time
        return dt
 
-    def compute_RK(self,Er,F, dt): # runge-kutta TVD3 RK 
+    def compute_RK(self,Er,F,current_time,dt): # runge-kutta TVD3 RK 
         #------------------------------------------------------------------
         # RK-step                                                         #
         #------------------------------------------------------------------
-        Er_1 = Er + dt*self.residual.Compute_Residual_Er(Er,F)  
+        Er_1 = Er + dt*self.residual.Compute_Residual_Er(Er,F,current_time)  
         #------------------------------------------------------------------
-        F_1  = F + dt*self.residual.Compute_Residual_F(Er,F)
+        F_1  = F + dt*self.residual.Compute_Residual_F(Er,F,current_time)
         #------------------------------------------------------------------
         # Enforce boundary conditions
         self.residual.Enforce_boundary_conditions(Er_1)
         self.residual.Enforce_boundary_conditions(F_1)
+
+        t_1 = current_time + dt
         #------------------------------------------------------------------
         # RK step 2
         #------------------------------------------------------------------
-        Er_2 = 0.75*Er + 0.25*Er_1 + 0.25*dt*self.residual.Compute_Residual_Er(Er_1,F_1)
+        Er_2 = 0.75*Er + 0.25*Er_1 + 0.25*dt*self.residual.Compute_Residual_Er(Er_1,F_1,t_1)
         #------------------------------------------------------------------
-        F_2  =  0.75*F + 0.25*F_1 + 0.25*dt*self.residual.Compute_Residual_F(Er_1,F_1)
+        F_2  =  0.75*F + 0.25*F_1 + 0.25*dt*self.residual.Compute_Residual_F(Er_1,F_1,t_1)
         #------------------------------------------------------------------
         # Enforce boundary conditions
         self.residual.Enforce_boundary_conditions(Er_2)
         self.residual.Enforce_boundary_conditions(F_2)
+        t_2=current_time+0.5*dt
         #------------------------------------------------------------------
         # RK step 3
         #------------------------------------------------------------------
-        Er_next = (1.0/3.0)*Er + (2.0/3.0)*Er_2 + (2.0/3.0)*dt*self.residual.Compute_Residual_Er(Er_2,F_2)
+        Er_next = (1.0/3.0)*Er + (2.0/3.0)*Er_2 + (2.0/3.0)*dt*self.residual.Compute_Residual_Er(Er_2,F_2,t_2)
         #------------------------------------------------------------------
-        F_next  = (1.0/3.0)*F + (2.0/3.0)*F_2 + (2.0/3.0)*dt*self.residual.Compute_Residual_F(Er_2,F_2)
+        F_next  = (1.0/3.0)*F + (2.0/3.0)*F_2 + (2.0/3.0)*dt*self.residual.Compute_Residual_F(Er_2,F_2,t_2)
         #------------------------------------------------------------------
         # Enforce boundary conditions
         self.residual.Enforce_boundary_conditions(Er_next)
         self.residual.Enforce_boundary_conditions(F_next)
+        #t_3=t_2+0.5*dt
         #------------------------------------------------------------------
         Er[:]=Er_next
         F[:]= F_next

@@ -43,8 +43,15 @@ class Residual:
         self.Compute_Eddington_factor() #Compute the Eddington factor.
         self.Compute_Evol_sparse_matrix() #Compute the evolution matrix for E and F.
 
+    # Sources for test purposes.
+    def source_Er(self,z,t):
+        return np.cos(z+t)-np.sin(z+t)
+    def source_F(self,z,t):
+        return 2.0*np.cos(z+t)-z*np.sin(z+t)
     #This function computes the L2 projection of a function in the finite element basis.
+
     def L2_projection(self, function):
+        """Computes the L2 projection of a function in the finite element basis"""
         kp1 =self.k+1 
         dx_half=self.dx*0.5
         Projected_f = np.zeros((self.N_elements+2*self.Ng)*(kp1)) #Projected_f contains the coefficients of the projection. 
@@ -192,20 +199,27 @@ class Residual:
     #    #Given rho it computes the discretized Eddington factor.
     #    #When integrating rho in the code, it has to be a parameter of the function.
     def Compute_Eddington_factor(self):
-
+        test =lambda z: z #Test function for the Eddington factor.
+        self.eddington=self.L2_projection(test) #L2 projection of the Eddington factor.
         #eddington=np.zeros((self.N_elements+2*self.Ng)*(self.k + 1))
         # for i in range(self.N_elements):
         #     for l in range(self.k+1):
         #         index=i*(self.k+1)+l
         #         eddington[index] = np.dot(self.wp, rho[:, index])
-        for i in self.range_x:
-            self.eddington[i*(self.k+1)]=2.0*np.sqrt(2.0)/6.0
+        #for i in self.range_x:
+        #    self.eddington[i*(self.k+1)]=2.0*np.sqrt(2.0)/6.0
 
         #return eddington 
     #Computes residual for the energy.
-    def Compute_Residual_Er(self,Er,F):                                        
-        return self.EvolE_F_sparse_matrix.dot(F) + self.EvolE_E_sparse_matrix.dot(Er) 
+    def Compute_Residual_Er(self,Er,F,t):
+        source_Er= lambda z: self.source_Er(z,t)
+        #Project the source term in the finite element basis
+        Project_source_Er=self.L2_projection(source_Er)                                        
+        return self.EvolE_F_sparse_matrix.dot(F) + self.EvolE_E_sparse_matrix.dot(Er)+Project_source_Er 
     # Computes residual for the flux.
-    def Compute_Residual_F(self,Er,F):                                          
-        return self.EvolF_E_sparse_matrix.dot(Er)+self.EvolF_F_sparse_matrix.dot(F)
+    def Compute_Residual_F(self,Er,F,t):
+        source_F= lambda z: self.source_F(z,t)
+        #Project the source term in the finite element basis                                         
+        Project_source_F=self.L2_projection(source_F) 
+        return self.EvolF_E_sparse_matrix.dot(Er)+self.EvolF_F_sparse_matrix.dot(F)+Project_source_F
     
