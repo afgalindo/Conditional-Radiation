@@ -67,7 +67,7 @@ x_right=2.0*np.pi 	#Right limit interval [x_left,x_right].
 # Discontinuous Galerkin method will be used to compute the coefficients(via solving a transport equation) of the chaos expansion. 
 # For phyisical 
 N_x=100  #Number of elements in the Galerkin discretization.
-dgr=1   #Degree of the piecewise polynomial basis. 
+dgr=2   #Degree of the piecewise polynomial basis. 
 N_g=1   #Number of ghost cells.
 # For the angle part:
 N=5	#Number of Gauss-Legendre quadrature points.  
