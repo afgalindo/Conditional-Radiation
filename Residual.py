@@ -259,4 +259,11 @@ class Residual:
         gradient = self.Diff_matrix.dot(W) #Compute the discrete gradient.
 
         return gradient 
-
+    #------------------------------------------------
+    # Computes discrete gradient for a product of DG
+    # functions.
+    #------------------------------------------------
+    def discrete_gradient_product(self, V,W):
+        """Computes the discrete gradient of a product of DG functions"""
+        
+        gradient = self.Diff_matrix.dot(Product)
