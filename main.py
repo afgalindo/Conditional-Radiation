@@ -57,7 +57,7 @@ def test_v(z): #Test function
      return z
 
 def test_w(z): #Test function
-     return np.exp(z)
+     return (z+1.0)**2
 #initial_datum=[init_rho,init_Er,init_F,init_T] # To be used when we implement the full system.
 initial_datum=[init_rho,init_Er,init_F] #Free streaming regime
 exact_datum  =[exact_rho,exact_Er,exact_F]

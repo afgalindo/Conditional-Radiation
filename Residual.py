@@ -31,6 +31,7 @@ class Residual:
         self.Number_Of_Quad_Points_x=3   #Number of quadrature in physical space (x)
         self.quadrature_in_x=Quadrature(self.Number_Of_Quad_Points_x) #quadrature for the integration in physical space x.
         self.gx, self.wx= self.quadrature_in_x.return_quadrature() #Gaussian quadrature in physical space x , nodes and weights.
+        self.basis_at_gauss=self.basis.basis_at_gauss #This is the basis at the gauss points.
         #################################
         self.Diff_matrix=None #Differentiation sparse matrix to compute the discrete gradient.
         ####################################
@@ -63,7 +64,7 @@ class Residual:
             function_evaluated=function(xx) # evaluate the function at the quadrature points
             for l in range(kp1):
                 index=i*(kp1)+l
-                Projected_f[index] = np.sum(function_evaluated * self.basis.basis_at(l, self.gx) * self.wx)
+                Projected_f[index] = np.sum(function_evaluated * self.basis_at_gauss[l]  * self.wx)
 
         return Projected_f # return the solution matrix C
     
@@ -272,21 +273,14 @@ class Residual:
         Project_VW = np.zeros((self.N_elements+2*self.Ng)*(self.k + 1))
         # Perform integral calculations
         for i in self.range_x: # Loop over the elements
-            #xx = self.x[i] + self.gx * dx_half # compute the quadrature points
-            v_coeff=np.zeros(kp1) #extracts the coefficients for evaluation
-            w_coeff=np.zeros(kp1) #extracts the coefficients for evaluation
+            v_coeff=V[i*(kp1):(i+1)*(kp1)] #extracts the coefficients for evaluation locally.
+            w_coeff=W[i*(kp1):(i+1)*(kp1)] #extracts the coefficients for evaluation locally.          
+            #evaluating the function at the quadrature points.
+            vw_evaluated= np.array([self.basis.evaluate(v_coeff, gp)*self.basis.evaluate(w_coeff,gp) for gp in self.gx])
+            #vw_evaluated=self.basis.evaluate(v_coeff, self.gx)*self.basis.evaluate(w_coeff, self.gx) # evaluate the function at the quadrature points
             for l in range(kp1):
                 index=i*(kp1)+l
-                v_coeff[l]=V[index]
-                w_coeff[l]=W[index]
-            v_evaluated=np.zeros(len(self.gx)) # evaluate the function at the quadrature points
-            w_evaluated=np.zeros(len(self.gx))
-            for gp in range(len(self.gx)):
-                v_evaluated[gp]=self.basis.evaluate(v_coeff,self.gx[gp]) # evaluate the function at the quadrature points
-                w_evaluated[gp]=self.basis.evaluate(w_coeff,self.gx[gp])
-            for l in range(kp1):
-                index=i*(kp1)+l
-                Project_VW[index] = np.sum(v_evaluated*w_evaluated * self.basis.basis_at(l, self.gx) * self.wx)
+                Project_VW[index] = np.sum(vw_evaluated * self.basis_at_gauss[l]  * self.wx)
 
         return Project_VW
     #-----------------------------------------------
@@ -305,26 +299,19 @@ class Residual:
     # @V and @W are the coefficients of the DG functions.
     # ###############################################
     def L2_projection_quotient(self, V,W):
-        """Computes the L2 projection of a product of two functions in the finite element basis"""
+        """Computes the L2 projection of a quotient of two functions in the finite element basis"""
         kp1 =self.k+1 
         Project_VoverW = np.zeros((self.N_elements+2*self.Ng)*(self.k + 1))
         # Perform integral calculations
         for i in self.range_x: # Loop over the elements
-            #xx = self.x[i] + self.gx * dx_half # compute the quadrature points
-            v_coeff=np.zeros(kp1) #extracts the coefficients for evaluation
-            w_coeff=np.zeros(kp1) #extracts the coefficients for evaluation
+            v_coeff=V[i*(kp1):(i+1)*(kp1)] #extracts the coefficients for evaluation locally.
+            w_coeff=W[i*(kp1):(i+1)*(kp1)] #extracts the coefficients for evaluation locally.          
+            #evaluating the function at the quadrature points.
+            vw_evaluated= np.array([self.basis.evaluate(v_coeff, gp)/self.basis.evaluate(w_coeff,gp) for gp in self.gx])
+            #vw_evaluated=self.basis.evaluate(v_coeff, self.gx)*self.basis.evaluate(w_coeff, self.gx) # evaluate the function at the quadrature points
             for l in range(kp1):
                 index=i*(kp1)+l
-                v_coeff[l]=V[index]
-                w_coeff[l]=W[index]
-            v_evaluated=np.zeros(len(self.gx)) # evaluate the function at the quadrature points
-            w_evaluated=np.zeros(len(self.gx))
-            for gp in range(len(self.gx)):
-                v_evaluated[gp]=self.basis.evaluate(v_coeff,self.gx[gp]) # evaluate the function at the quadrature points
-                w_evaluated[gp]=self.basis.evaluate(w_coeff,self.gx[gp])
-            for l in range(kp1):
-                index=i*(kp1)+l
-                Project_VoverW[index] = np.sum((v_evaluated/w_evaluated) * self.basis.basis_at(l, self.gx) * self.wx)
+                Project_VoverW[index] = np.sum(vw_evaluated * self.basis_at_gauss[l]  * self.wx)
 
         return Project_VoverW
     #-----------------------------------------------

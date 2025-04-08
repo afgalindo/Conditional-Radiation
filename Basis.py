@@ -21,6 +21,7 @@ class Basis:
         self.right_right_outer = np.zeros((self.degree+1,self.degree+1))    
         self.left_right_outer = np.zeros((self.degree+1,self.degree+1))
         self.right_left_outer = np.zeros((self.degree+1,self.degree+1))
+        self.basis_at_gauss   = np.zeros((self.degree+1,len(self.g))) #This is the basis at the gauss points
         self.initialize_data()
 
 #Computes the basis function i at the point x, in this case, normalized Legendre polynomials.
@@ -107,8 +108,10 @@ class Basis:
 
     # Initialize the basis lists and matrices.
     def initialize_data(self):
-
-
+        
+        # Precompute the basis values at the Gauss points
+        for l in range(self.degree+1):        
+            self.basis_at_gauss[l]=self.basis_at(l, self.g) 
         # Precompute basis values at -1 and 1 for left and right boundaries
         self.left_basis = [self.basis_at(l, -1.0) for l in range(self.degree + 1)]
         self.right_basis = [self.basis_at(l, 1.0) for l in range(self.degree + 1)]
