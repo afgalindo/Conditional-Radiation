@@ -263,7 +263,74 @@ class Residual:
     # Computes discrete gradient for a product of DG
     # functions.
     #------------------------------------------------
+    # First let us compute the L2 projection of the product of two DG functions.
+    # @V and @W are the coefficients of the DG functions.
+    # ###############################################
+    def L2_projection_product(self, V,W):
+        """Computes the L2 projection of a product of two functions in the finite element basis"""
+        kp1 =self.k+1 
+        Project_VW = np.zeros((self.N_elements+2*self.Ng)*(self.k + 1))
+        # Perform integral calculations
+        for i in self.range_x: # Loop over the elements
+            #xx = self.x[i] + self.gx * dx_half # compute the quadrature points
+            v_coeff=np.zeros(kp1) #extracts the coefficients for evaluation
+            w_coeff=np.zeros(kp1) #extracts the coefficients for evaluation
+            for l in range(kp1):
+                index=i*(kp1)+l
+                v_coeff[l]=V[index]
+                w_coeff[l]=W[index]
+            v_evaluated=np.zeros(len(self.gx)) # evaluate the function at the quadrature points
+            w_evaluated=np.zeros(len(self.gx))
+            for gp in range(len(self.gx)):
+                v_evaluated[gp]=self.basis.evaluate(v_coeff,self.gx[gp]) # evaluate the function at the quadrature points
+                w_evaluated[gp]=self.basis.evaluate(w_coeff,self.gx[gp])
+            for l in range(kp1):
+                index=i*(kp1)+l
+                Project_VW[index] = np.sum(v_evaluated*w_evaluated * self.basis.basis_at(l, self.gx) * self.wx)
+
+        return Project_VW
+    #-----------------------------------------------
     def discrete_gradient_product(self, V,W):
         """Computes the discrete gradient of a product of DG functions"""
-        
+        Product = self.L2_projection_product(V,W)
+        #Compute the discrete gradient.
         gradient = self.Diff_matrix.dot(Product)
+        return gradient
+    
+     #------------------------------------------------
+    # Computes discrete gradient for a quotient of DG
+    # functions.
+    #------------------------------------------------
+    # First let us compute the L2 projection of the quotient of two DG functions.
+    # @V and @W are the coefficients of the DG functions.
+    # ###############################################
+    def L2_projection_quotient(self, V,W):
+        """Computes the L2 projection of a product of two functions in the finite element basis"""
+        kp1 =self.k+1 
+        Project_VoverW = np.zeros((self.N_elements+2*self.Ng)*(self.k + 1))
+        # Perform integral calculations
+        for i in self.range_x: # Loop over the elements
+            #xx = self.x[i] + self.gx * dx_half # compute the quadrature points
+            v_coeff=np.zeros(kp1) #extracts the coefficients for evaluation
+            w_coeff=np.zeros(kp1) #extracts the coefficients for evaluation
+            for l in range(kp1):
+                index=i*(kp1)+l
+                v_coeff[l]=V[index]
+                w_coeff[l]=W[index]
+            v_evaluated=np.zeros(len(self.gx)) # evaluate the function at the quadrature points
+            w_evaluated=np.zeros(len(self.gx))
+            for gp in range(len(self.gx)):
+                v_evaluated[gp]=self.basis.evaluate(v_coeff,self.gx[gp]) # evaluate the function at the quadrature points
+                w_evaluated[gp]=self.basis.evaluate(w_coeff,self.gx[gp])
+            for l in range(kp1):
+                index=i*(kp1)+l
+                Project_VoverW[index] = np.sum((v_evaluated/w_evaluated) * self.basis.basis_at(l, self.gx) * self.wx)
+
+        return Project_VoverW
+    #-----------------------------------------------
+    def discrete_gradient_quotient(self, V,W):
+        """Computes the discrete gradient of a product of DG functions"""
+        Quotient = self.L2_projection_quotient(V,W)
+        #Compute the discrete gradient.
+        gradient = self.Diff_matrix.dot(Quotient)
+        return gradient

@@ -53,15 +53,18 @@ def init_F(z): #Initial radiation flux
 def init_rho(z,mu): #This probably has to be precomputed
      return 0.5
 
-def test(z): #Test function
-     return z*z*z
+def test_v(z): #Test function
+     return z
+
+def test_w(z): #Test function
+     return np.exp(z)
 #initial_datum=[init_rho,init_Er,init_F,init_T] # To be used when we implement the full system.
 initial_datum=[init_rho,init_Er,init_F] #Free streaming regime
 exact_datum  =[exact_rho,exact_Er,exact_F]
 
 
 #Physical space data x:
-x_left=0.0 		#Left limit interval [x_left,x_right]. 
+x_left= 0.0 		#Left limit interval [x_left,x_right]. 
 x_right=2.0*np.pi 	#Right limit interval [x_left,x_right].
 
 
@@ -89,8 +92,10 @@ def main():
      #output.output_solution()
      residual =Residual(mesh,basis,quadrature,sigma,cv,eps)
      #Testing the discrete gradient function.
-     proj_test = residual.L2_projection(init_Er)
-     dg_test = residual.discrete_gradient(proj_test)
+     v_test = residual.L2_projection(test_v)
+     w_test = residual.L2_projection(test_w)
+     #dg_test   = residual.L2_projection_quotient(v_test,w_test)
+     dg_test = residual.discrete_gradient_quotient(v_test,w_test)
      output.output_file(dg_test,'dg_test.txt',lim_x=10)
      output.plot_from_files('dg_test.txt','dg_test.txt')
 if __name__ == "__main__":
