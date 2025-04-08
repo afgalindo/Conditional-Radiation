@@ -11,7 +11,8 @@ class Basis:
         self.degree = degree
         self.right_basis = np.zeros((self.degree+1))#np.zeros((3*self.degree+1))
         self.left_basis  = np.zeros((self.degree+1))
-        self.g, self.w   =  np.polynomial.legendre.leggauss(2)
+        self.g, self.w   =  np.polynomial.legendre.leggauss(3)
+        self.Vol           = np.zeros((self.degree+1,self.degree+1)) #This is S in my notes. Volume matrix
         self.C           =np.zeros((self.degree+1,self.degree+1)) #This is S+0.5*C in my notes
         self.C_min       = np.zeros((self.degree+1,self.degree+1)) #This is 0.5*C_min in my notes
         self.C_plus      = np.zeros((self.degree+1,self.degree+1)) #This is -0.5*C_plus in my notes
@@ -117,7 +118,7 @@ class Basis:
         self.right_right_outer = np.outer(self.right_basis, self.right_basis)
         self.left_right_outer = np.outer(self.left_basis, self.right_basis)
         self.right_left_outer = self.left_right_outer.T
-        
+    
         # Precompute the product of weights and basis functions for efficiency
         for point in range(len(self.g)):
             for m in range(self.degree + 1):
@@ -130,10 +131,10 @@ class Basis:
         # Compute diagonal matrix for evolution matrix
         for m in range(self.degree + 1):
             for n in range(self.degree + 1):
-                volume = np.sum([self.precomputed_weights[m, n, point]
+                self.Vol[m,n] = np.sum([self.precomputed_weights[m, n, point]
                                  for point in range(len(self.g))])
                 self.C[m, n] = 0.5 * (self.left_basis[m] * self.left_basis[n] - 
-                                      self.right_basis[m] * self.right_basis[n]) + volume
+                                      self.right_basis[m] * self.right_basis[n]) + self.Vol[m, n]
                     
         # Compute C_min matrix and C_plus matrix
         self.C_min  = 0.5*self.left_right_outer

@@ -28,17 +28,19 @@ class Residual:
         self.k=basis.degree       #Accesing polynomial degree of the piecewise basis from the Basis instance
         self.Number_Of_Quad_Points=quadrature.N_quad #Quadrature in phase space (angle)
         self.g, self.w=quadrature.return_quadrature()
-        self.Number_Of_Quad_Points_x=2   #Number of quadrature in physical space (x)
+        self.Number_Of_Quad_Points_x=3   #Number of quadrature in physical space (x)
         self.quadrature_in_x=Quadrature(self.Number_Of_Quad_Points_x) #quadrature for the integration in physical space x.
         self.gx, self.wx= self.quadrature_in_x.return_quadrature() #Gaussian quadrature in physical space x , nodes and weights.
+        #################################
+        self.Diff_matrix=None #Differentiation sparse matrix to compute the discrete gradient.
         ####################################
         self.EvolE_F_sparse_matrix=None
-        self.pre_compute_evol_E_F() #Precompute the evolution matrix for E and F. Constant throughout the simulation.
+        self.pre_compute_sparse_matrices() #Precompute the evolution matrix for E and F. And the Discrete Gradient matrix. Constant throughout the simulation.
         self.EvolE_E_sparse_matrix=None
         self.EvolF_E_sparse_matrix=None
         self.EvolF_F_sparse_matrix=None
         self.Evol_sparse_matrix_F=None
-        #################################
+        ####################################
         self.eddington=np.zeros((self.N_elements+2*self.Ng)*(self.k + 1)) #Eddington factor, moving forward it will be precomputed elsewhere.
         self.Compute_Eddington_factor() #Compute the Eddington factor.
         self.Compute_Evol_sparse_matrix() #Compute the evolution matrix for E and F.
@@ -75,7 +77,8 @@ class Residual:
 
     #----------------------------------------------
     # Precomputes evol_E_F since it is constant throught the whole simulation.
-    def pre_compute_evol_E_F(self):
+    # Precomputes the sparse matrix from the discrete gradient calculation.
+    def pre_compute_sparse_matrices(self):
         """Computes the sparse matrix for evolving E and F using the COO format this one is kept constant throught the simulation"""
         kp1 = self.k + 1    # Degree of the polynomial basis + 1
         ###################################
@@ -104,10 +107,35 @@ class Residual:
                     evolE_F.append(C_plus[p][q])
 
         #Create the COO matrix
-        self.EvolE_F_sparse_matrix=coo_matrix((evolE_F, (rows, cols)), shape=((self.N_elements+2*self.Ng)*(self.k + 1), (self.N_elements+2*self.Ng)*(self.k + 1)))
+        self.EvolE_F_sparse_matrix=coo_matrix((evolE_F, (rows, cols)), shape=((self.N_elements+2*self.Ng)*kp1, (self.N_elements+2*self.Ng)*kp1))
         #Multiply by the factor 2.0/dx/eps
         self.EvolE_F_sparse_matrix.data*=2.0/self.dx/self.eps
+        #Compute the discrete gradient matrix.
+        """ Computes the sparse matrix for the discrete gradient using the COO format"""
+        #Invoke pre-computed matrices
+        S                 = self.basis.right_right_outer-self.basis.Vol
+        left_right_outer  = self.basis.left_right_outer
+        ########################################
+        rows, cols = [], [] #coo_matrices indexes
+        Diff_matrix = [] #To fill the coo_matrix.
+        
+        for i in self.range_internal_x:
+            for p in range(kp1):
+                index_p=i*(kp1)+p
+                for q in range(kp1):
+                    # Diagonal
+                    rows.append(index_p)
+                    cols.append(i*(kp1)+q)
+                    Diff_matrix.append(S[p][q])
+                    # Lower
+                    rows.append(index_p)
+                    cols.append((i-1)*(kp1)+q)
+                    Diff_matrix.append(-left_right_outer[p][q])
 
+        self.Diff_matrix=coo_matrix((Diff_matrix, (rows, cols)), shape=((self.N_elements+2*self.Ng)*kp1, (self.N_elements+2*self.Ng)*kp1))
+        self.Diff_matrix.data*=2.0/self.dx #Multiply by the factor 2.0/dx
+
+    #----------------------------------------------   
     #Construct evolution matrix for E and F (For now this is just for the test case)
     # @eddington is the Eddington factor. Will be precomputed elsewhere.
     # Needs to be made a parameter later.
@@ -222,4 +250,13 @@ class Residual:
         #Project the source term in the finite element basis                                         
         Project_source_F=self.L2_projection(source_F) 
         return self.EvolF_E_sparse_matrix.dot(Er)+self.EvolF_F_sparse_matrix.dot(F)+Project_source_F
-    
+    #----------------------------------------------
+    # Computes the discrete gradient for general 
+    # function in the finite element space.
+    #----------------------------------------------
+    def discrete_gradient(self, W):
+        """Computes the discrete gradient of a function in the finite element space"""
+        gradient = self.Diff_matrix.dot(W) #Compute the discrete gradient.
+
+        return gradient 
+
