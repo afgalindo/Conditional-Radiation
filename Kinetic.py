@@ -30,16 +30,17 @@ class Kinetic:
         self.mesh = mesh
         self.basis = basis
         # Phase space discretization
-        self.N         =self.quadrature.N_quad  #Gauss-Legendre quadrature
-        self.g, self.w =self.quadrature.return_quadrature()
+        self.N                     =self.quadrature.N_quad  #Gauss-Legendre quadrature
+        self.mu, self.omega        =self.quadrature.return_quadrature()
+        self.weighted_mu_squared   = self.omega*self.mu**2  #Used to compute the eddington factor.
         # Physical space discretization
-        self.N_x       =self.mesh.N_x           #Number of elements in the physical space x.
-        self.Ng        =self.mesh.Ng             #Number of ghost cells.
-        self.k         =self.basis.degree       #Polynomial degree basis.
+        self.N_x                   =self.mesh.N_x           #Number of elements in the physical space x.
+        self.Ng                    =self.mesh.Ng             #Number of ghost cells.
+        self.k                     =self.basis.degree       #Polynomial degree basis.
         #-----------------------------------
         # Initial datum.
         #-----------------------------------
-        #self.init_rho=initial_datum[0]
+        self.init_rho=initial_datum[0]
         self.init_Er =initial_datum[1]
         self.init_F  =initial_datum[2]
         #self.init_T  =initial_datum[3]
@@ -47,7 +48,7 @@ class Kinetic:
         # Initialize rho as a list of zero arrays
         #----------------------------------------
         # Index map (i,p)--> i*(k+1)+p
-        #self.rho =[np.zeros(self.N_x*(self.k + 1)) for _ in range(self.N)]   
+        self.rho =np.zeros(self.N,(self.N_x+2*self.Ng)*(self.k + 1)) #DG coefficients for the kinetic variable rho.   
         self.Er  =np.zeros((self.N_x+2*self.Ng)*(self.k + 1)) #DG coefficients for the radiation energy Er. 
         self.F   =np.zeros((self.N_x+2*self.Ng)*(self.k + 1)) #DG coefficients for the radiation flux F.
         #self.T   =np.zeros(self.N_x*(self.k + 1)) #DG coefficients for the Temperature T. 
@@ -71,7 +72,15 @@ class Kinetic:
         #Initialize T
         #elf.T  =self.residual.L2_projection(self.init_T)
 
-
+    # def Compute_Eddington_factor(self):
+    #     test =lambda z: z #Test function for the Eddington factor.
+    #     eddington=np.zeros((self.N_elements+2*self.Ng)*(self.k + 1))
+    #     for i in self.range_x:
+    #          for l in range(self.k+1):
+    #              index=i*(self.k+1)+l
+    #              eddington[index] = np.dot(self.wp, self.rho[:, index])
+    #     for i in self.range_x:
+    #     #    self.eddington[i*(self.k+1)]=2.0*np.sqrt(2.0)/6.0
     # Evolve kinetic quantities. 
     def Evolve_Kinetic(self):
         
@@ -82,4 +91,16 @@ class Kinetic:
             self.current_time+=dt
             
 
-    
+    #############################################################################
+    #    #Given rho it computes the discretized Eddington factor.
+    #    #When integrating rho in the code, it has to be a parameter of the function.
+    def Compute_Eddington_factor(self):
+        #test =lambda z: z #Test function for the Eddington factor.
+        eddington=np.zeros((self.N_x+2*self.Ng)*(self.k + 1))
+        #eddington=self.L2_projection(test) #Compute the Eddington factor.
+        for i in self.range_x:
+             for p in range(self.k+1):
+                 index=i*(self.k+1)+p
+                 eddington[index] = np.dot(self.weighted_mu_squared,self.rho[:][index])
+        
+        #self.eddington[i*(self.k+1)]=2.0*np.sqrt(2.0)/6.0

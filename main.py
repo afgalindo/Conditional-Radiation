@@ -45,19 +45,14 @@ def exact_F(z,t): #Exact F for testing purposes.
      #return (2.0/np.sqrt(3.0))*np.sin(z)*np.cos(t/np.sqrt(3.0)-np.pi/6)
      return np.cos(z)*np.sin(t)+np.cos(t)*np.sin(z)
 def init_Er(z): #Initial radiation energy
-     return exact_Er(z,0.0)
+     return 2.0+0.4*np.sin(z) #Initial radiation energy
 
 def init_F(z): #Initial radiation flux
-     return exact_F(z,0.0)
+     return 0.0
 
 def init_rho(z,mu): #This probably has to be precomputed
      return 0.5
 
-def test_v(z): #Test function
-     return z
-
-def test_w(z): #Test function
-     return (z+1.0)**2
 #initial_datum=[init_rho,init_Er,init_F,init_T] # To be used when we implement the full system.
 initial_datum=[init_rho,init_Er,init_F] #Free streaming regime
 exact_datum  =[exact_rho,exact_Er,exact_F]

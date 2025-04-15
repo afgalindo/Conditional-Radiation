@@ -46,11 +46,11 @@ class Residual:
         self.Compute_Eddington_factor() #Compute the Eddington factor.
         self.Compute_Evol_sparse_matrix() #Compute the evolution matrix for E and F.
 
-    # Sources for test purposes.
-    def source_Er(self,z,t):
-        return np.cos(z+t)-np.sin(z+t)
-    def source_F(self,z,t):
-        return 2.0*np.cos(z+t)-z*np.sin(z+t)
+    # # Sources for test purposes.
+    # def source_Er(self,z,t):
+    #     return np.cos(z+t)-np.sin(z+t)
+    # def source_F(self,z,t):
+    #     return 2.0*np.cos(z+t)-z*np.sin(z+t)
     #This function computes the L2 projection of a function in the finite element basis.
 
     def L2_projection(self, function):
@@ -224,33 +224,20 @@ class Residual:
         self.EvolF_E_sparse_matrix.data*=2.0/self.dx/self.eps
         self.EvolF_F_sparse_matrix.data*=2.0/self.dx/self.eps
 
-        ##################################
-    #    #Given rho it computes the discretized Eddington factor.
-    #    #When integrating rho in the code, it has to be a parameter of the function.
-    def Compute_Eddington_factor(self):
-        test =lambda z: z #Test function for the Eddington factor.
-        self.eddington=self.L2_projection(test) #L2 projection of the Eddington factor.
-        #eddington=np.zeros((self.N_elements+2*self.Ng)*(self.k + 1))
-        # for i in range(self.N_elements):
-        #     for l in range(self.k+1):
-        #         index=i*(self.k+1)+l
-        #         eddington[index] = np.dot(self.wp, rho[:, index])
-        #for i in self.range_x:
-        #    self.eddington[i*(self.k+1)]=2.0*np.sqrt(2.0)/6.0
 
-        #return eddington 
+        return eddington 
     #Computes residual for the energy.
-    def Compute_Residual_Er(self,Er,F,t):
-        source_Er= lambda z: self.source_Er(z,t)
-        #Project the source term in the finite element basis
-        Project_source_Er=self.L2_projection(source_Er)                                        
-        return self.EvolE_F_sparse_matrix.dot(F) + self.EvolE_E_sparse_matrix.dot(Er)+Project_source_Er 
+    def Compute_Residual_Er(self,Er,F):
+        # source_Er= lambda z: self.source_Er(z)
+        # #Project the source term in the finite element basis
+        # Project_source_Er=self.L2_projection(source_Er)                                        
+        return self.EvolE_F_sparse_matrix.dot(F) + self.EvolE_E_sparse_matrix.dot(Er)#+Project_source_Er 
     # Computes residual for the flux.
-    def Compute_Residual_F(self,Er,F,t):
-        source_F= lambda z: self.source_F(z,t)
-        #Project the source term in the finite element basis                                         
-        Project_source_F=self.L2_projection(source_F) 
-        return self.EvolF_E_sparse_matrix.dot(Er)+self.EvolF_F_sparse_matrix.dot(F)+Project_source_F
+    def Compute_Residual_F(self,Er,F):
+        # source_F= lambda z: self.source_F(z,t)
+        # #Project the source term in the finite element basis                                         
+        # Project_source_F=self.L2_projection(source_F) 
+        return self.EvolF_E_sparse_matrix.dot(Er)+self.EvolF_F_sparse_matrix.dot(F)#+Project_source_F
     #----------------------------------------------
     # Computes the discrete gradient for general 
     # function in the finite element space.
@@ -321,3 +308,53 @@ class Residual:
         #Compute the discrete gradient.
         gradient = self.Diff_matrix.dot(Quotient)
         return gradient
+    
+    #------------------------------------------------
+    #@Compute the source term for the right hand side of the kinetic equation.
+    # for each Gauss point and weight $\mu^j$.
+    def Compute_Source(self, mu, rho, Eddington, E_r, F):
+        kp1 = self.k + 1
+        RHS_Source = np.zeros((self.N_elements + 2 * self.Ng) * kp1)
+        
+        # Compute the discrete gradients
+        grad_E = self.discrete_gradient(E_r)
+        grad_F = self.discrete_gradient(F)
+        
+        # Compute the discrete gradient of the quotient
+        grad_E_over_F = self.discrete_gradient_quotient(E_r, F)
+        
+        # Compute the discrete gradient of the product
+        grad_Edd_times_E = self.discrete_gradient_product(Eddington, E)
+        
+        # Compute the source term for each Gauss point and weight $\mu^j$.
+        for i in self.range_internal_x:
+            # Extract the coefficients for evaluation locally.
+            rho_coeff = rho[i * kp1:(i + 1) * kp1]
+            E_r_coeff = E_r[i * kp1:(i + 1) * kp1]
+            F_coeff = F[i * kp1:(i + 1) * kp1]
+            grad_E_coeff = grad_E[i * kp1:(i + 1) * kp1]
+            grad_F_coeff = grad_F[i * kp1:(i + 1) * kp1]
+            grad_Edd_times_E_coeff = grad_Edd_times_E[i * kp1:(i + 1) * kp1]
+            
+            # Evaluate the functions at the quadrature points.
+            rho_eval = np.array([self.basis.evaluate(rho_coeff, gp) for gp in self.gx])
+            E_r_eval = np.array([self.basis.evaluate(E_r_coeff, gp) for gp in self.gx])
+            F_eval = np.array([self.basis.evaluate(F_coeff, gp) for gp in self.gx])
+            grad_E_eval = np.array([self.basis.evaluate(grad_E_coeff, gp) for gp in self.gx])
+            grad_F_eval = np.array([self.basis.evaluate(grad_F_coeff, gp) for gp in self.gx])
+            grad_Edd_times_E_eval = np.array([self.basis.evaluate(grad_Edd_times_E_coeff, gp) for gp in self.gx])
+            
+            # Compute the RHS evaluation
+            RHS_eval = (rho_eval * (mu * grad_E_eval - grad_F_eval) / E_r_eval +
+                        1.5 * mu * (mu * F_eval * grad_E_eval / (E_r_eval ** 2) -
+                                    grad_Edd_times_E_eval / E_r_eval))
+            
+            for p in range(kp1):
+                index = i * kp1 + p
+                RHS_Source[index] = np.sum(RHS_eval * self.basis_at_gauss[p] * self.wx)
+        
+        # Add the gradient of the quotient term
+        RHS_Source += 1.5 * mu * mu * grad_E_over_F
+        RHS_Source *= -1.0 / self.eps
+        
+        return RHS_Source
