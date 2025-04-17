@@ -63,10 +63,7 @@ def exact_I(z,mu,t): #Exact Intensity
 def exact_rho(z,mu,t): #exact rho, 
      return (exact_I(z,mu,t)-1.5*mu*exact_F(z,t))/exact_Er(z,t)
 
-def exact_energy(z,t): #Exact energy
-     return 1.0
-def exact_momentum(z,t): #Exact momentum
-     return 0.0
+
 
 #initial_datum=[init_rho,init_Er,init_F,init_T] # To be used when we implement the full system.
 initial_datum=[init_rho,init_Er,init_F] #Free streaming regime
@@ -91,13 +88,14 @@ N_mu=10; #Number of angles in the discretization of the angle part.
 #----------------------------------------------------------------------------------------------------------------------------
 
 def main():
-     Final_Time=0.0 #Final time of the simulation.
+     Final_Time=1.0 #Final time of the simulation.
      mesh=Mesh(N_x,N_g,x_left,x_right)
      basis=Basis(dgr) #Create the basis object.
      quadrature_mu=Quadrature(N_mu)
 
      kinetic=Kinetic(quadrature_mu,mesh,basis,sigma,eps,cv,initial_datum,Final_Time)
      kinetic.Evolve_Kinetic()
+     kinetic.Compute_Moments()
      b=2; #This is the gauss point in the phase space where we are evaluating the solution.
      output=Output(kinetic,basis,mesh,quadrature_mu,b,exact_datum,Final_Time)
      output.output_solution()

@@ -45,17 +45,38 @@ class Output:
 #############################################################
     def Exact_rho_at(self,xx,t):
         return self.exact_rho(xx,self.mu[self.b],t) #Exact rho at the point xx and time t.
+    
+    def exact_energy(self,z,t): #Exact energy
+         z=np.array(z) #Transform z to an array.
+         return np.ones_like(z)
+    
+    def exact_momentum(self,z,t): #Exact momentum
+        z=np.array(z) #Transform z to an array.
+        return 0.0*z #Exact momentum is zero.
+    
     def output_solution(self):
         rho_coeff = self.kinetic.rho
         Er_coeff = self.kinetic.Er
         F_coeff  = self.kinetic.F
+
+        energy_coeff = self.kinetic.energy
+        momentum_coeff = self.kinetic.momentum
+        #----------------
+        # Creates output files
+        #----------------
         self.output_file(rho_coeff[self.b,:],'rho.txt',lim_x=10)
         self.output_file(Er_coeff,'er.txt',lim_x=10)
         self.output_file(F_coeff,'f.txt',lim_x=10)
-        
+        self.output_file(energy_coeff,'energy.txt',lim_x=10)
+        self.output_file(momentum_coeff,'momentum.txt',lim_x=10)   
+        #----------------
+        # Plotting
+        #----------------
         self.plot_from_file('er.txt',self.exact_Er)
         self.plot_from_file('f.txt',self.exact_F)
         self.plot_from_file('rho.txt',self.Exact_rho_at)
+        self.plot_from_file('energy.txt',self.exact_energy)
+        self.plot_from_file('momentum.txt',self.exact_momentum)
 
     def output_file(self,coeff,filename,lim_x): # take in list of coefficients U
         points_x = np.linspace(-1.0,1.0,lim_x) #points where we are evaluating in each cell in x.

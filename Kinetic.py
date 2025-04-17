@@ -87,7 +87,7 @@ class Kinetic:
             self.current_time+=dt
     
     #This function will compute the invariants of the system.
-    def Compute_Invariants(self):
+    def Compute_Moments(self):
         # Compute the energy and momentum
         kp1=self.k+1
         for i in self.mesh.range_internal_x:
