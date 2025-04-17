@@ -1,6 +1,5 @@
 #------------------------------------------------------------------------------------------------------------------------------
-# Solve the Stochastic transport equation using the Stochastic-Galerkin method.
-# Coefficients in the expansion
+# Solve the Conditional radiation transport system.
 
 #-----------------------------------------------------------------------------------------------------------------------------
 import numpy as np #import libraries that will be used
@@ -35,23 +34,39 @@ cv=0.1          #heat capacity
 #Initial conditions
 #def init_T(x): #Initial temperature
  #    return (3.0+np.sin(np.pi*x))/4.0
-def exact_rho(z,t): #exact rho, placeholder for now
-     return 0.0
 
 def exact_Er(z,t): #Exact Er for testing purposes.
-     #return 2.0*np.cos(z)*np.sin(np.pi/6-t/np.sqrt(3.0))
-     return np.cos(t)*np.cos(z)-np.sin(t)*np.sin(z)
+     if t==0.0:
+          value = 2.0+0.4*np.sin(z)
+     else:
+          value = 2.0+0.4*np.sin(z)*np.sin(t)/t
+     return value
 def exact_F(z,t): #Exact F for testing purposes.
-     #return (2.0/np.sqrt(3.0))*np.sin(z)*np.cos(t/np.sqrt(3.0)-np.pi/6)
-     return np.cos(z)*np.sin(t)+np.cos(t)*np.sin(z)
+     z=np.array(z) #Transform z to an array.
+     if t==0.0:
+          value = 0.0*z
+     else:
+          value = 0.4*np.cos(z)*(t*np.cos(t)-np.sin(t))/t**2
+     return value
 def init_Er(z): #Initial radiation energy
-     return 2.0+0.4*np.sin(z) #Initial radiation energy
+     return exact_Er(z,0.0) #Initial radiation energy
 
 def init_F(z): #Initial radiation flux
-     return 0.0
+     return exact_F(z,0.0) #Initial radiation flux
 
 def init_rho(z,mu): #This probably has to be precomputed
      return 0.5
+
+def exact_I(z,mu,t): #Exact Intensity
+     return 1.0+0.2*np.sin(z-mu*t)
+
+def exact_rho(z,mu,t): #exact rho, 
+     return (exact_I(z,mu,t)-1.5*mu*exact_F(z,t))/exact_Er(z,t)
+
+def exact_energy(z,t): #Exact energy
+     return 1.0
+def exact_momentum(z,t): #Exact momentum
+     return 0.0
 
 #initial_datum=[init_rho,init_Er,init_F,init_T] # To be used when we implement the full system.
 initial_datum=[init_rho,init_Er,init_F] #Free streaming regime
@@ -71,7 +86,6 @@ N_x=100  #Number of elements in the Galerkin discretization.
 dgr=2   #Degree of the piecewise polynomial basis. 
 N_g=1   #Number of ghost cells.
 # For the angle part:
-N=5	#Number of Gauss-Legendre quadrature points.  
 N_mu=10; #Number of angles in the discretization of the angle part.
 
 #----------------------------------------------------------------------------------------------------------------------------
@@ -80,18 +94,14 @@ def main():
      Final_Time=0.0 #Final time of the simulation.
      mesh=Mesh(N_x,N_g,x_left,x_right)
      basis=Basis(dgr) #Create the basis object.
-     quadrature=Quadrature(3)
-     kinetic=Kinetic(quadrature,mesh,basis,sigma,eps,cv,initial_datum,Final_Time)
+     quadrature_mu=Quadrature(N_mu)
+
+     kinetic=Kinetic(quadrature_mu,mesh,basis,sigma,eps,cv,initial_datum,Final_Time)
      kinetic.Evolve_Kinetic()
-     output=Output(kinetic,basis,mesh,exact_datum,Final_Time)
-     #output.output_solution()
-     residual =Residual(mesh,basis,quadrature,sigma,cv,eps)
-     #Testing the discrete gradient function.
-     v_test = residual.L2_projection(test_v)
-     w_test = residual.L2_projection(test_w)
-     #dg_test   = residual.L2_projection_quotient(v_test,w_test)
-     dg_test = residual.discrete_gradient_quotient(v_test,w_test)
-     output.output_file(dg_test,'dg_test.txt',lim_x=10)
-     output.plot_from_files('dg_test.txt','dg_test.txt')
+     b=2; #This is the gauss point in the phase space where we are evaluating the solution.
+     output=Output(kinetic,basis,mesh,quadrature_mu,b,exact_datum,Final_Time)
+     output.output_solution()
+     
+     
 if __name__ == "__main__":
     main()

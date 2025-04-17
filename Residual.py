@@ -27,8 +27,9 @@ class Residual:
         self.Ng=mesh.Ng           #Accesing number of ghost cells from the mesh instance.
         self.k=basis.degree       #Accesing polynomial degree of the piecewise basis from the Basis instance
         self.Number_Of_Quad_Points=quadrature.N_quad #Quadrature in phase space (angle)
-        self.g, self.w=quadrature.return_quadrature()
-        self.Number_Of_Quad_Points_x=3   #Number of quadrature in physical space (x)
+        self.mu, self.omega=quadrature.return_quadrature()
+        self.weighted_mu_squared   = self.omega*self.mu**2  #Used to compute the eddington factor.
+        self.Number_Of_Quad_Points_x=4   #Number of quadrature in physical space (x)
         self.quadrature_in_x=Quadrature(self.Number_Of_Quad_Points_x) #quadrature for the integration in physical space x.
         self.gx, self.wx= self.quadrature_in_x.return_quadrature() #Gaussian quadrature in physical space x , nodes and weights.
         self.basis_at_gauss=self.basis.basis_at_gauss #This is the basis at the gauss points.
@@ -36,15 +37,18 @@ class Residual:
         self.Diff_matrix=None #Differentiation sparse matrix to compute the discrete gradient.
         ####################################
         self.EvolE_F_sparse_matrix=None
-        self.pre_compute_sparse_matrices() #Precompute the evolution matrix for E and F. And the Discrete Gradient matrix. Constant throughout the simulation.
         self.EvolE_E_sparse_matrix=None
         self.EvolF_E_sparse_matrix=None
         self.EvolF_F_sparse_matrix=None
         self.Evol_sparse_matrix_F=None
         ####################################
-        self.eddington=np.zeros((self.N_elements+2*self.Ng)*(self.k + 1)) #Eddington factor, moving forward it will be precomputed elsewhere.
-        self.Compute_Eddington_factor() #Compute the Eddington factor.
-        self.Compute_Evol_sparse_matrix() #Compute the evolution matrix for E and F.
+        self.Evol_rho_positive_sparse=None
+        self.Evol_rho_negative_sparse=None
+        ####################################
+        self.pre_compute_sparse_matrices() #Precompute the evolution matrix for E and F. And the Discrete Gradient matrix. Constant throughout the simulation.
+        #self.eddington=np.zeros((self.N_elements+2*self.Ng)*(self.k + 1)) #Eddington factor, moving forward it will be precomputed elsewhere.
+        #self.Compute_Eddington_factor() #Compute the Eddington factor.
+        #self.Compute_Evol_sparse_matrix() #Compute the evolution matrix for E and F.
 
     # # Sources for test purposes.
     # def source_Er(self,z,t):
@@ -75,6 +79,17 @@ class Residual:
         for p in range(self.k+1):
             Coeff[self.range_x[0]*(self.k+1)+p] = Coeff[self.range_internal_x[-1]*(self.k + 1)+p]
             Coeff[self.range_x[-1]*(self.k + 1)+p] = Coeff[self.range_internal_x[0]*(self.k + 1)+p]
+    ##############################################################################
+    # Given rho, it computes the discretized Eddington factor.                   #
+    # When integrating rho in the code, it has to be a parameter of the function.#
+    ##############################################################################
+    def Compute_Eddington_factor(self,rho):
+        eddington = np.zeros((self.N_elements + 2 * self.Ng) * (self.k + 1))
+        for i in range(self.N_elements + 2 * self.Ng):
+            for p in range(self.k + 1):
+                index = i * (self.k + 1) + p
+                eddington[index] = np.dot(self.weighted_mu_squared,rho[:, index])
+        return eddington
 
     #----------------------------------------------
     # Precomputes evol_E_F since it is constant throught the whole simulation.
@@ -111,6 +126,45 @@ class Residual:
         self.EvolE_F_sparse_matrix=coo_matrix((evolE_F, (rows, cols)), shape=((self.N_elements+2*self.Ng)*kp1, (self.N_elements+2*self.Ng)*kp1))
         #Multiply by the factor 2.0/dx/eps
         self.EvolE_F_sparse_matrix.data*=2.0/self.dx/self.eps
+        #Computes evolution matrices for evoling rho
+        """ Computes the sparse matrice for the evolution of rho using the COO format"""
+        #Invoke pre-computed matrices
+        V_pos=self.basis.Vol-self.basis.right_right_outer
+        V_neg=self.basis.Vol+self.basis.left_left_outer
+        S_pos=self.basis.left_right_outer
+        S_neg=-self.basis.right_left_outer
+        ###############################################
+        rows_pos, cols_pos = [], [] #coo_matrices indexes pos_matrix
+        rows_neg, cols_neg = [], [] #coo_matrices indexes pos_matrix
+        evol_rho_positive = []  #To fill the coo_matrix.
+        evol_rho_negative = []  #To fill the coo_matrix.
+        for i in self.range_internal_x:
+            for p in range(kp1):
+                index_p=i*(kp1)+p
+                for q in range(kp1):
+                    # Diagonal
+                    rows_pos.append(index_p)
+                    rows_neg.append(index_p)
+                    cols_pos.append(i*(kp1)+q)
+                    cols_neg.append(i*(kp1)+q)
+                    evol_rho_positive.append(V_pos[p][q])
+                    evol_rho_negative.append(V_neg[p][q])
+                    # Lower
+                    rows_pos.append(index_p)
+                    cols_pos.append((i-1)*(kp1)+q)
+                    evol_rho_positive.append(S_pos[p][q])
+                    # Upper
+                    rows_neg.append(index_p)
+                    cols_neg.append((i+1)*(kp1)+q)
+                    evol_rho_negative.append(S_neg[p][q])
+        # Set up coo_matrices.
+        self.Evol_rho_positive_sparse=coo_matrix((evol_rho_positive, (rows_pos, cols_pos)), shape=((self.N_elements+2*self.Ng)*kp1, (self.N_elements+2*self.Ng)*kp1))
+        self.Evol_rho_negative_sparse=coo_matrix((evol_rho_negative, (rows_neg, cols_neg)), shape=((self.N_elements+2*self.Ng)*kp1, (self.N_elements+2*self.Ng)*kp1))
+        # Scale them. 
+        self.Evol_rho_positive_sparse.data*=2.0/self.dx/self.eps
+        self.Evol_rho_negative_sparse.data*=2.0/self.dx/self.eps   
+        ########################################################
+
         #Compute the discrete gradient matrix.
         """ Computes the sparse matrix for the discrete gradient using the COO format"""
         #Invoke pre-computed matrices
@@ -140,7 +194,7 @@ class Residual:
     #Construct evolution matrix for E and F (For now this is just for the test case)
     # @eddington is the Eddington factor. Will be precomputed elsewhere.
     # Needs to be made a parameter later.
-    def Compute_Evol_sparse_matrix(self):
+    def Compute_Evol_sparse_matrix(self,eddington):
         """Computes the sparse matrices for evolving Er and F using the COO format"""
         #Quadrature nodes and weights.
         kp1 = self.k + 1    # Degree of the polynomial basis + 1
@@ -162,7 +216,7 @@ class Residual:
             edd_coeff=np.zeros(kp1) #extracts the coefficients for evaluation.
             for dgr in range(kp1):
                 index=i*(kp1)+dgr
-                edd_coeff[dgr]=self.eddington[index]
+                edd_coeff[dgr]=eddington[index]
             ############################################################
             edd_right=self.basis.evaluate(edd_coeff,  1.0)
             edd_left =self.basis.evaluate(edd_coeff, -1.0)
@@ -223,21 +277,19 @@ class Residual:
         self.EvolE_E_sparse_matrix.data*=2.0/self.dx/self.eps
         self.EvolF_E_sparse_matrix.data*=2.0/self.dx/self.eps
         self.EvolF_F_sparse_matrix.data*=2.0/self.dx/self.eps
-
-
-        return eddington 
-    #Computes residual for the energy.
-    def Compute_Residual_Er(self,Er,F):
-        # source_Er= lambda z: self.source_Er(z)
-        # #Project the source term in the finite element basis
-        # Project_source_Er=self.L2_projection(source_Er)                                        
-        return self.EvolE_F_sparse_matrix.dot(F) + self.EvolE_E_sparse_matrix.dot(Er)#+Project_source_Er 
-    # Computes residual for the flux.
-    def Compute_Residual_F(self,Er,F):
-        # source_F= lambda z: self.source_F(z,t)
-        # #Project the source term in the finite element basis                                         
-        # Project_source_F=self.L2_projection(source_F) 
-        return self.EvolF_E_sparse_matrix.dot(Er)+self.EvolF_F_sparse_matrix.dot(F)#+Project_source_F
+    
+    # Computes residuals for the energy and flux.
+    def Compute_Residuals_Er_and_F(self, eddington, Er, F):
+            """Computes the residuals for Er and F."""
+            # Compute the evolution sparse matrices if not already done
+            self.Compute_Evol_sparse_matrix(eddington)
+            
+            # Compute residuals
+            residual_Er = self.EvolE_F_sparse_matrix.dot(F) + self.EvolE_E_sparse_matrix.dot(Er)
+            residual_F = self.EvolF_E_sparse_matrix.dot(Er) + self.EvolF_F_sparse_matrix.dot(F)
+            
+            return residual_Er, residual_F
+    
     #----------------------------------------------
     # Computes the discrete gradient for general 
     # function in the finite element space.
@@ -312,7 +364,7 @@ class Residual:
     #------------------------------------------------
     #@Compute the source term for the right hand side of the kinetic equation.
     # for each Gauss point and weight $\mu^j$.
-    def Compute_Source(self, mu, rho, Eddington, E_r, F):
+    def Compute_rho_Source(self, mu, rho, eddington, E_r, F):
         kp1 = self.k + 1
         RHS_Source = np.zeros((self.N_elements + 2 * self.Ng) * kp1)
         
@@ -321,10 +373,10 @@ class Residual:
         grad_F = self.discrete_gradient(F)
         
         # Compute the discrete gradient of the quotient
-        grad_E_over_F = self.discrete_gradient_quotient(E_r, F)
+        grad_F_over_E = self.discrete_gradient_quotient(F,E_r)
         
         # Compute the discrete gradient of the product
-        grad_Edd_times_E = self.discrete_gradient_product(Eddington, E)
+        grad_Edd_times_E = self.discrete_gradient_product(eddington, E_r)
         
         # Compute the source term for each Gauss point and weight $\mu^j$.
         for i in self.range_internal_x:
@@ -354,7 +406,22 @@ class Residual:
                 RHS_Source[index] = np.sum(RHS_eval * self.basis_at_gauss[p] * self.wx)
         
         # Add the gradient of the quotient term
-        RHS_Source += 1.5 * mu * mu * grad_E_over_F
+        RHS_Source += 1.5 * mu * mu * grad_F_over_E
         RHS_Source *= -1.0 / self.eps
         
         return RHS_Source
+    
+    def Compute_Residual_rho(self, rho, eddington, E_r, F):
+        """Computes the residual for rho."""
+        residual_rho = np.zeros((self.Number_Of_Quad_Points,(self.N_elements + 2 * self.Ng) * (self.k + 1)))
+        # Eddington factor is precomputed.
+        for b in range(self.Number_Of_Quad_Points):
+            # Compute the source term for the right hand side of the kinetic equation.
+            source_term = self.Compute_rho_Source(self.mu[b], rho[b,:], eddington, E_r, F)
+            if self.mu[b] > 0:
+                residual_rho[b,:] = self.Evol_rho_positive_sparse.dot(self.mu[b]*rho[b,:]) + source_term
+            elif self.mu[b] < 0:
+                residual_rho[b,:] = self.Evol_rho_negative_sparse.dot(self.mu[b]*rho[b,:]) + source_term
+            else:
+                residual_rho[b,:] = source_term   
+        return residual_rho

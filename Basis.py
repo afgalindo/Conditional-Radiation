@@ -11,7 +11,7 @@ class Basis:
         self.degree = degree
         self.right_basis = np.zeros((self.degree+1))#np.zeros((3*self.degree+1))
         self.left_basis  = np.zeros((self.degree+1))
-        self.g, self.w   =  np.polynomial.legendre.leggauss(3)
+        self.g, self.w   =  np.polynomial.legendre.leggauss(4) #Gauss points and weights in physical space x
         self.Vol           = np.zeros((self.degree+1,self.degree+1)) #This is S in my notes. Volume matrix
         self.C           =np.zeros((self.degree+1,self.degree+1)) #This is S+0.5*C in my notes
         self.C_min       = np.zeros((self.degree+1,self.degree+1)) #This is 0.5*C_min in my notes

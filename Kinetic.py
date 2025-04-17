@@ -20,7 +20,7 @@ class Kinetic:
         self.sigma =sigma                   #opacity
         self.cv    =cv                      #Heat capacity
         #---------------------------------
-        self.T     =Final_Time              #Tiempo final
+        self.Final_Time     =Final_Time              #Tiempo final
         self.current_time=0.0                   #Current time in the simulation.
 
         #---------------------------------
@@ -32,7 +32,7 @@ class Kinetic:
         # Phase space discretization
         self.N                     =self.quadrature.N_quad  #Gauss-Legendre quadrature
         self.mu, self.omega        =self.quadrature.return_quadrature()
-        self.weighted_mu_squared   = self.omega*self.mu**2  #Used to compute the eddington factor.
+        self.omega_times_mu        =self.omega*self.mu #Used to compute the moments of rho.
         # Physical space discretization
         self.N_x                   =self.mesh.N_x           #Number of elements in the physical space x.
         self.Ng                    =self.mesh.Ng             #Number of ghost cells.
@@ -48,10 +48,15 @@ class Kinetic:
         # Initialize rho as a list of zero arrays
         #----------------------------------------
         # Index map (i,p)--> i*(k+1)+p
-        self.rho =np.zeros(self.N,(self.N_x+2*self.Ng)*(self.k + 1)) #DG coefficients for the kinetic variable rho.   
+        self.rho = np.zeros((self.N, (self.N_x + 2 * self.Ng) * (self.k + 1)))  # DG coefficients for the kinetic variable rho.
         self.Er  =np.zeros((self.N_x+2*self.Ng)*(self.k + 1)) #DG coefficients for the radiation energy Er. 
         self.F   =np.zeros((self.N_x+2*self.Ng)*(self.k + 1)) #DG coefficients for the radiation flux F.
         #self.T   =np.zeros(self.N_x*(self.k + 1)) #DG coefficients for the Temperature T. 
+        #----------------------------------------
+        # Moments of the kinetic rho            
+        #----------------------------------------
+        self.energy = np.zeros((self.N_x+2*self.Ng)*(self.k + 1)) #Energy of the system.
+        self.momentum = np.zeros((self.N_x+2*self.Ng)*(self.k + 1)) #Momentum of the system.
         #----------------------------------------
         # Initialize data via L2-projection     
         #----------------------------------------
@@ -61,10 +66,10 @@ class Kinetic:
     # To initialize rho, we evaluate in a Gauss point and then L2-project
     # For Er, F, T we directly apply the L2-projection since they only depend on x.    
     def Initialize_Data(self):
-        #Initiralize rho        
-        #for i in range(self.N):
-        #    rho_i = lambda x: self.init_rho(x, self.g[i])  # Use initial density function `init_rho`
-        #    self.rho[i] = self.residual.L2_projection(rho_i)
+        #Initialize rho        
+        for b in range(self.N):
+            rho_b = lambda x: self.init_rho(x,self.mu[b])  # Use initial density function `init_rho`
+            self.rho[b,:] = self.residual.L2_projection(rho_b)
         #Initialize Er
         self.Er =self.residual.L2_projection(self.init_Er)
         #Initialize F
@@ -72,35 +77,22 @@ class Kinetic:
         #Initialize T
         #elf.T  =self.residual.L2_projection(self.init_T)
 
-    # def Compute_Eddington_factor(self):
-    #     test =lambda z: z #Test function for the Eddington factor.
-    #     eddington=np.zeros((self.N_elements+2*self.Ng)*(self.k + 1))
-    #     for i in self.range_x:
-    #          for l in range(self.k+1):
-    #              index=i*(self.k+1)+l
-    #              eddington[index] = np.dot(self.wp, self.rho[:, index])
-    #     for i in self.range_x:
-    #     #    self.eddington[i*(self.k+1)]=2.0*np.sqrt(2.0)/6.0
-    # Evolve kinetic quantities. 
+ 
     def Evolve_Kinetic(self):
         
-        while self.current_time <self.T:
+        while self.current_time <self.Final_Time:
             #square=0.0
-            dt = self.dg.compute_dt(self.current_time,self.T)
-            self.Er, self.F=self.dg.compute_RK(self.Er,self.F,self.current_time,dt)
+            dt = self.dg.compute_dt(self.current_time,self.Final_Time)
+            self.rho,self.Er, self.F=self.dg.compute_RK(self.rho,self.Er,self.F,dt)
             self.current_time+=dt
-            
-
-    #############################################################################
-    #    #Given rho it computes the discretized Eddington factor.
-    #    #When integrating rho in the code, it has to be a parameter of the function.
-    def Compute_Eddington_factor(self):
-        #test =lambda z: z #Test function for the Eddington factor.
-        eddington=np.zeros((self.N_x+2*self.Ng)*(self.k + 1))
-        #eddington=self.L2_projection(test) #Compute the Eddington factor.
-        for i in self.range_x:
-             for p in range(self.k+1):
-                 index=i*(self.k+1)+p
-                 eddington[index] = np.dot(self.weighted_mu_squared,self.rho[:][index])
-        
-        #self.eddington[i*(self.k+1)]=2.0*np.sqrt(2.0)/6.0
+    
+    #This function will compute the invariants of the system.
+    def Compute_Invariants(self):
+        # Compute the energy and momentum
+        kp1=self.k+1
+        for i in self.mesh.range_internal_x:
+            for p in range(kp1):
+                index= i*kp1+p 
+                self.energy[index]=np.dot(self.rho[:,index],self.omega)
+                self.momentum[index]=np.dot(self.rho[:,index],self.omega_times_mu)
+    
