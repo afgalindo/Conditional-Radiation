@@ -10,10 +10,10 @@ from DGSolver import DGSolver
 #This will hold the int, right, and left bases. The parameter of this basis is the degree of the polynomial.
 #i.e Normalized Legendre Polynomials. 
 class Kinetic:
-    def __init__(self,quadrature,mesh,basis,sigma,epsilon,cv,initial_datum,Final_Time):
+    def __init__(self,quadrature,mesh,Number_quad_points_in_x,basis,sigma,epsilon,cv,initial_datum,Final_Time):
         #-----Classes--------------------#
-        self.residual=Residual(mesh, basis, quadrature,sigma,cv,epsilon)
-        self.dg =DGSolver(mesh, basis, quadrature,sigma,cv,epsilon)
+        self.residual=Residual(mesh, Number_quad_points_in_x,basis, quadrature,sigma,cv,epsilon)
+        self.dg =DGSolver(mesh, Number_quad_points_in_x,basis, quadrature,sigma,cv,epsilon)
         #---------------------------------
         #Initialize physics parameters
         self.eps   =epsilon                #Scale epsilon
@@ -85,6 +85,7 @@ class Kinetic:
             dt = self.dg.compute_dt(self.current_time,self.Final_Time)
             self.rho,self.Er, self.F=self.dg.compute_RK(self.rho,self.Er,self.F,dt)
             self.current_time+=dt
+            print(self.current_time)
     
     #This function will compute the invariants of the system.
     def Compute_Moments(self):

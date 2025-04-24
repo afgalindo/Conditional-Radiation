@@ -20,10 +20,8 @@ import glob
 from Basis      import Basis
 from Mesh       import Mesh 
 from Quadrature import Quadrature
-from Residual   import Residual
 from Kinetic    import Kinetic
 from Output     import Output
-
 #Parameters
 eps=1.0         #epsilon
 sigma=0.0       #opacity
@@ -44,7 +42,7 @@ def exact_Er(z,t): #Exact Er for testing purposes.
 def exact_F(z,t): #Exact F for testing purposes.
      z=np.array(z) #Transform z to an array.
      if t==0.0:
-          value = 0.0*z
+          value = np.zeros_like(z)
      else:
           value = 0.4*np.cos(z)*(t*np.cos(t)-np.sin(t))/t**2
      return value
@@ -55,6 +53,8 @@ def init_F(z): #Initial radiation flux
      return exact_F(z,0.0) #Initial radiation flux
 
 def init_rho(z,mu): #This probably has to be precomputed
+     z=np.array(z) #Transform z to an array.
+     #Initial density
      return 0.5
 
 def exact_I(z,mu,t): #Exact Intensity
@@ -82,21 +82,21 @@ x_right=2.0*np.pi 	#Right limit interval [x_left,x_right].
 N_x=100  #Number of elements in the Galerkin discretization.
 dgr=2   #Degree of the piecewise polynomial basis. 
 N_g=1   #Number of ghost cells.
+N_quadrature_in_x=int(np.ceil(1.5*dgr+0.5)) #Number of quadrature points in the physical space.
 # For the angle part:
-N_mu=10; #Number of angles in the discretization of the angle part.
+N_mu=20 #Number of angles in the discretization of the angle part.
 
 #----------------------------------------------------------------------------------------------------------------------------
 
 def main():
-     Final_Time=1.0 #Final time of the simulation.
+     Final_Time=10.0 #Final time of the simulation.
      mesh=Mesh(N_x,N_g,x_left,x_right)
-     basis=Basis(dgr) #Create the basis object.
+     basis=Basis(dgr,N_quadrature_in_x) #Create the basis object.
      quadrature_mu=Quadrature(N_mu)
-
-     kinetic=Kinetic(quadrature_mu,mesh,basis,sigma,eps,cv,initial_datum,Final_Time)
+     kinetic=Kinetic(quadrature_mu,mesh,N_quadrature_in_x,basis,sigma,eps,cv,initial_datum,Final_Time)
      kinetic.Evolve_Kinetic()
      kinetic.Compute_Moments()
-     b=2; #This is the gauss point in the phase space where we are evaluating the solution.
+     b=0; #This is the gauss point in the phase space where we are evaluating the solution.
      output=Output(kinetic,basis,mesh,quadrature_mu,b,exact_datum,Final_Time)
      output.output_solution()
      

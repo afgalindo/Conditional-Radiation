@@ -10,7 +10,7 @@ from Quadrature import Quadrature
 
 # Create class called Residual. The basis and mesh are parameters for the class. Methods: compute Q, compute coefficients
 class Residual:
-    def __init__(self,mesh, basis, quadrature,sigma,cv,eps): # Note that N_quad WILL NOT be used
+    def __init__(self,mesh,Number_quad_points_in_x ,basis, quadrature,sigma,cv,eps): # Note that N_quad WILL NOT be used
         # Physical parameters
         self.sigma = sigma #Opacity
         self.cv    = cv    #Heat capacity
@@ -29,7 +29,7 @@ class Residual:
         self.Number_Of_Quad_Points=quadrature.N_quad #Quadrature in phase space (angle)
         self.mu, self.omega=quadrature.return_quadrature()
         self.weighted_mu_squared   = self.omega*self.mu**2  #Used to compute the eddington factor.
-        self.Number_Of_Quad_Points_x=4   #Number of quadrature in physical space (x)
+        self.Number_Of_Quad_Points_x=Number_quad_points_in_x   #Number of quadrature in physical space (x)
         self.quadrature_in_x=Quadrature(self.Number_Of_Quad_Points_x) #quadrature for the integration in physical space x.
         self.gx, self.wx= self.quadrature_in_x.return_quadrature() #Gaussian quadrature in physical space x , nodes and weights.
         self.basis_at_gauss=self.basis.basis_at_gauss #This is the basis at the gauss points.
@@ -397,8 +397,7 @@ class Residual:
             grad_Edd_times_E_eval = np.array([self.basis.evaluate(grad_Edd_times_E_coeff, gp) for gp in self.gx])
             
             # Compute the RHS evaluation
-            RHS_eval = (rho_eval * (mu * grad_E_eval - grad_F_eval) / E_r_eval +
-                        1.5 * mu * (mu * F_eval * grad_E_eval / (E_r_eval ** 2) -
+            RHS_eval = (rho_eval * (mu * grad_E_eval - grad_F_eval) / E_r_eval +1.5 * mu * (mu * F_eval * grad_E_eval / (E_r_eval ** 2) -
                                     grad_Edd_times_E_eval / E_r_eval))
             
             for p in range(kp1):
@@ -410,7 +409,48 @@ class Residual:
         RHS_Source *= -1.0 / self.eps
         
         return RHS_Source
-    
+    # Alternative version of Compute_rho_Source, that do not projects quotient and product of DG functions.
+    def Compute_rho_Source_alt(self, mu, rho, eddington, E_r, F):
+        kp1 = self.k + 1
+        RHS_Source = np.zeros((self.N_elements + 2 * self.Ng) * kp1)
+        
+        # Compute the discrete gradients
+        grad_E = self.discrete_gradient(E_r)
+        grad_F = self.discrete_gradient(F)
+        grad_Edd = self.discrete_gradient(eddington)
+        # Compute the source term for each Gauss point and weight $\mu^j$.
+        for i in self.range_internal_x:
+            # Extract the coefficients for evaluation locally.
+            rho_coeff = rho[i * kp1:(i + 1) * kp1]
+            E_r_coeff = E_r[i * kp1:(i + 1) * kp1]
+            F_coeff = F[i * kp1:(i + 1) * kp1]
+            Edd_coeff = eddington[i * kp1:(i + 1) * kp1]
+            grad_E_coeff = grad_E[i * kp1:(i + 1) * kp1]
+            grad_F_coeff = grad_F[i * kp1:(i + 1) * kp1]
+            grad_Edd_coeff = grad_Edd[i * kp1:(i + 1) * kp1]
+            # Evaluate the functions at the quadrature points.
+            rho_eval = np.array([self.basis.evaluate(rho_coeff, gp) for gp in self.gx])
+            E_r_eval = np.array([self.basis.evaluate(E_r_coeff, gp) for gp in self.gx])
+            F_eval = np.array([self.basis.evaluate(F_coeff, gp) for gp in self.gx])
+            Edd_eval = np.array([self.basis.evaluate(Edd_coeff, gp) for gp in self.gx])
+            grad_E_eval = np.array([self.basis.evaluate(grad_E_coeff, gp) for gp in self.gx])
+            grad_F_eval = np.array([self.basis.evaluate(grad_F_coeff, gp) for gp in self.gx])
+            grad_Edd_eval = np.array([self.basis.evaluate(grad_Edd_coeff, gp) for gp in self.gx])
+            # Compute the RHS evaluation
+            RHS_eval = rho_eval * (mu * grad_E_eval - grad_F_eval) / E_r_eval +1.5 * mu * (mu * F_eval * grad_E_eval / (E_r_eval ** 2)
+                        - grad_Edd_eval-Edd_eval*(grad_E_eval / E_r_eval)+mu*(E_r_eval*grad_F_eval-grad_E_eval*F_eval)/(E_r_eval**2))
+            
+            for p in range(kp1):
+                index = i * kp1 + p
+                RHS_Source[index] = np.sum(RHS_eval * self.basis_at_gauss[p] * self.wx)
+        
+        # Scale the RHS_Source
+        RHS_Source *= -1.0 / self.eps
+        
+        return RHS_Source
+    #--------------------------------------------------
+    # Computes the residual for rho for time evolution.
+    # -------------------------------------------------    
     def Compute_Residual_rho(self, rho, eddington, E_r, F):
         """Computes the residual for rho."""
         residual_rho = np.zeros((self.Number_Of_Quad_Points,(self.N_elements + 2 * self.Ng) * (self.k + 1)))
@@ -418,7 +458,7 @@ class Residual:
         for b in range(self.Number_Of_Quad_Points):
             # Compute the source term for the right hand side of the kinetic equation.
             source_term = self.Compute_rho_Source(self.mu[b], rho[b,:], eddington, E_r, F)
-            if self.mu[b] > 0:
+            if self.mu[b] > 0:  
                 residual_rho[b,:] = self.Evol_rho_positive_sparse.dot(self.mu[b]*rho[b,:]) + source_term
             elif self.mu[b] < 0:
                 residual_rho[b,:] = self.Evol_rho_negative_sparse.dot(self.mu[b]*rho[b,:]) + source_term

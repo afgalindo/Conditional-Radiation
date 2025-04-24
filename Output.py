@@ -50,9 +50,9 @@ class Output:
          z=np.array(z) #Transform z to an array.
          return np.ones_like(z)
     
-    def exact_momentum(self,z,t): #Exact momentum
-        z=np.array(z) #Transform z to an array.
-        return 0.0*z #Exact momentum is zero.
+    def exact_momentum(self, z, t):  # Exact momentum
+        z = np.array(z)  # Transform z to an array.
+        return np.zeros_like(z)  # Exact momentum is zero.
     
     def output_solution(self):
         rho_coeff = self.kinetic.rho
