@@ -34,33 +34,34 @@ class DGSolver:
         # Compute Eddington factor                                         
         #------------------------------------------------------------------
         eddington =self.residual.Compute_Eddington_factor(rho)
+        #print(eddington)
         self.residual.Enforce_boundary_conditions(eddington)
         #------------------------------------------------------------------
         # RK-step                                                         #
         #------------------------------------------------------------------
-        residual_rho = self.residual.Compute_Residual_rho(rho, eddington, Er, F)
-        residual_rho = self.Correct_residual_rho(residual_rho)
+        #residual_rho = self.residual.Compute_Residual_rho(rho, eddington, Er, F)
+        #residual_rho = self.Correct_residual_rho(residual_rho)
         #------------------------------------------------------------------
         residual_Er, residual_F = self.residual.Compute_Residuals_Er_and_F(eddington, Er,F)
         #------------------------------------------------------------------
-        rho_1 = rho + dt*residual_rho
+        #rho_1 = rho + dt*residual_rho
         Er_1 = Er + dt*residual_Er
         F_1  = F + dt*residual_F
         # Enforce boundary conditions
         self.residual.Enforce_boundary_conditions(Er_1)
         self.residual.Enforce_boundary_conditions(F_1)
-        for b in range(self.quadrature.N_quad):
-            self.residual.Enforce_boundary_conditions(rho_1[b,:])
+        #for b in range(self.quadrature.N_quad):
+        #    self.residual.Enforce_boundary_conditions(rho_1[b,:])
         #------------------------------------------------------------------
         Er[:] = Er_1
         F[:] = F_1
-        rho[:,:] = rho_1
+        #rho[:,:] = rho_1
         #------------------------------------------------------------------
         return rho, Er, F
-        # #t_1 = current_time + dt
-        #------------------------------------------------------------------
-        # RK step 2
-        #------------------------------------------------------------------
+        # # #t_1 = current_time + dt
+        # #------------------------------------------------------------------
+        # # RK step 2
+        # #------------------------------------------------------------------
         # eddington_1 = self.residual.Compute_Eddington_factor(rho_1)
         # #------------------------------------------------------------------
         # residual_rho_1 = self.residual.Compute_Residual_rho(rho_1, eddington_1, Er_1, F_1)
