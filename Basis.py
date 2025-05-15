@@ -45,20 +45,6 @@ class Basis:
                             factor *= (self.g[q] - self.g[s]) / (self.g[p] - self.g[s])
                     self.sm[p, q] = factor
 
-        # # Compute the left and right face evaluation of the Lagrange polynomial
-        # self.right_basis[:] = 1.0
-        # self.left_basis[:] = 1.0
-        # for p in range(self.N_quad):
-        #     for s in range(self.N_quad):
-        #         if p == s:
-        #             mf_ph = 1.0
-        #             mf_mh = 1.0
-        #         else:
-        #             mf_ph = (0.5 - self.g[s]) / (self.g[p] - self.g[s])
-        #             mf_mh = (-0.5 - self.g[s]) / (self.g[p] - self.g[s])
-        #         self.right_basis[p] *= mf_ph
-        #         self.left_basis[p] *= mf_mh
-        
 
 #-------------------------------------------------------------------------------
 # This the old class when using the Legendre polynomials.

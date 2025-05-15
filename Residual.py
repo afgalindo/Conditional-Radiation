@@ -36,7 +36,7 @@ class Residual:
         #self.Number_Of_Quad_Points_x=Number_quad_points_in_x   #Number of quadrature in physical space (x)
         #self.basis_at_gauss=self.basis.basis_at_gauss #This is the basis at the gauss points.
         #################################
-        #self.Diff_matrix=None #Differentiation sparse matrix to compute the discrete gradient.
+        self.Diff_matrix=None #Differentiation sparse matrix to compute the discrete gradient.
         ####################################
         #self.EvolE_F_sparse_matrix=None
         #self.EvolE_E_sparse_matrix=None
@@ -47,7 +47,7 @@ class Residual:
         #self.Evol_rho_positive_sparse=None
         #self.Evol_rho_negative_sparse=None
         ####################################
-        #self.pre_compute_sparse_matrices() #Precompute the evolution matrix for E and F. And the Discrete Gradient matrix. Constant throughout the simulation.
+        self.pre_compute_sparse_matrices() #Precompute the evolution matrix for E and F. And the Discrete Gradient matrix. Constant throughout the simulation.
         #self.eddington=np.zeros((self.N_elements+2*self.Ng)*(self.k + 1)) #Eddington factor, moving forward it will be precomputed elsewhere.
         #self.Compute_Eddington_factor() #Compute the Eddington factor.
         #self.Compute_Evol_sparse_matrix() #Compute the evolution matrix for E and F.
@@ -68,13 +68,13 @@ class Residual:
         return Projected_f
 
     
-    # #Enforces boundary conditions. For now periodic BC. 
-    # # @ Coeff are the DG coefficients of the approximation.
-    # def Enforce_boundary_conditions(self,Coeff):
-    #     #Enforce periodic BC for Coeff
-    #     for p in range(self.k+1):
-    #         Coeff[self.range_x[0]*(self.k+1)+p] = Coeff[self.range_internal_x[-1]*(self.k + 1)+p]
-    #         Coeff[self.range_x[-1]*(self.k + 1)+p] = Coeff[self.range_internal_x[0]*(self.k + 1)+p]
+    #Enforces boundary conditions. For now periodic BC. 
+    # @ Coeff are the DG coefficients of the approximation.
+    def enforce_periodic_BC(self,Coeff):
+        '''Enforces periodic boundary conditions in x for the coefficients of the Nodal DG approximation'''
+        Coeff[self.range_x[0]*self.nBas:(self.range_x[0]+1)*self.nBas] = Coeff[self.range_internal_x[-1]*self.nBas:(self.range_x[-1]+1)*self.nBas]
+        Coeff[self.range_x[-1]*self.nBas:(self.range_x[-1]+1)*self.nBas] = Coeff[self.range_internal_x[0]*self.nBas:(self.range_x[0]+1)*self.nBas]
+
     # ##############################################################################
     # # Given rho, it computes the discretized Eddington factor.                   #
     # # When integrating rho in the code, it has to be a parameter of the function.#
@@ -95,14 +95,42 @@ class Residual:
     # #----------------------------------------------
     # # Precomputes evol_E_F since it is constant throught the whole simulation.
     # # Precomputes the sparse matrix from the discrete gradient calculation.
-    # def pre_compute_sparse_matrices(self):
-    #     """Computes the sparse matrix for evolving E and F using the COO format this one is kept constant throught the simulation"""
-    #     kp1 = self.k + 1    # Degree of the polynomial basis + 1
-    #     ###################################
-    #     #This matrices are to used to evolve E. 
-    #     C      = self.basis.C #Good.
-    #     C_min  = self.basis.C_min #Good.
-    #     C_plus = self.basis.C_plus #Good
+    def pre_compute_sparse_matrices(self):
+        """Computes the sparse matrix for evolving E and F using the COO format this one is kept constant throught the simulation"""
+
+        # Invoke pre-computed matrices
+        sm = self.basis.sm
+        nBas = self.nBas
+        #-----------------------------------------------------------------------------
+        dx_inv = 1.0 / self.dx  # Inverse of dx
+        w_inv = 1.0/ self.wx #Inverse of Gauss weights.
+        ###############################################################################
+        """Computes the sparse matrix for the discrete gradient using the COO format"""
+        ###############################################################################
+        rows, cols = [], []  # COO matrix indices
+        Diff_values = []  # Values for the COO matrix
+
+        for i in self.range_internal_x:
+            for p in range(nBas):
+                index_p = i * nBas + p
+                for q in range(nBas):
+                    # Diagonal
+                    rows.append(index_p)
+                    cols.append(i * nBas + q)
+                    value = -self.wx[q] * sm[p][q] * w_inv[p]
+                    
+                    if p == nBas - 1 and q == nBas - 1:
+                        value += w_inv[p]
+                    
+                    Diff_values.append(value)
+                    # Lower
+                    if p == 0 and q == nBas - 1:
+                        rows.append(index_p)
+                        cols.append((i - 1) * nBas + q)
+                        Diff_values.append(-w_inv[p])
+
+        size = (self.N_elements + 2 * self.Ng) * nBas
+        self.Diff_matrix = coo_matrix((np.array(Diff_values) * dx_inv, (rows, cols)), shape=(size, size))
     #     ###################################
     #     rows, cols = [], [] #coo_matrices indexes
     #     evolE_F    = []  #To fill the coo_matrix. 
@@ -166,30 +194,8 @@ class Residual:
     #     self.Evol_rho_negative_sparse.data*=2.0/self.dx/self.eps   
     #     ########################################################
 
-    #     #Compute the discrete gradient matrix.
-    #     """ Computes the sparse matrix for the discrete gradient using the COO format"""
-    #     #Invoke pre-computed matrices
-    #     S                 = self.basis.right_right_outer-self.basis.Vol
-    #     left_right_outer  = self.basis.left_right_outer
-    #     ########################################
-    #     rows, cols = [], [] #coo_matrices indexes
-    #     Diff_matrix = [] #To fill the coo_matrix.
-        
-    #     for i in self.range_internal_x:
-    #         for p in range(kp1):
-    #             index_p=i*(kp1)+p
-    #             for q in range(kp1):
-    #                 # Diagonal
-    #                 rows.append(index_p)
-    #                 cols.append(i*(kp1)+q)
-    #                 Diff_matrix.append(S[p][q])
-    #                 # Lower
-    #                 rows.append(index_p)
-    #                 cols.append((i-1)*(kp1)+q)
-    #                 Diff_matrix.append(-left_right_outer[p][q])
 
-    #     self.Diff_matrix=coo_matrix((Diff_matrix, (rows, cols)), shape=((self.N_elements+2*self.Ng)*kp1, (self.N_elements+2*self.Ng)*kp1))
-    #     self.Diff_matrix.data*=2.0/self.dx #Multiply by the factor 2.0/dx
+    
 
     # #----------------------------------------------   
     # #Construct evolution matrix for E and F (For now this is just for the test case)
@@ -291,15 +297,15 @@ class Residual:
             
     #         return residual_Er, residual_F
     
-    # #----------------------------------------------
-    # # Computes the discrete gradient for general 
-    # # function in the finite element space.
-    # #----------------------------------------------
-    # def discrete_gradient(self, W):
-    #     """Computes the discrete gradient of a function in the finite element space"""
-    #     gradient = self.Diff_matrix.dot(W) #Compute the discrete gradient.
+    #----------------------------------------------
+    # Computes the discrete gradient for general 
+    # function in the finite element space.
+    #----------------------------------------------
+    def discrete_gradient(self, W):
+        """Computes the discrete gradient of a function in the finite element space"""
+        gradient = self.Diff_matrix.dot(W) #Compute the discrete gradient.
 
-    #     return gradient 
+        return gradient 
     # #------------------------------------------------
     # # Computes discrete gradient for a product of DG
     # # functions.

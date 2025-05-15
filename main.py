@@ -39,7 +39,7 @@ def exact_Er(z,t): #Exact Er for testing purposes.
           value = 2.0+0.4*np.sin(z)
      else:
           value = 2.0+0.4*np.sin(z)*np.sin(t)/t
-     return np.sin(z) #value
+     return 0.5*np.exp(-z*z) #value
 def exact_F(z,t): #Exact F for testing purposes.
      z=np.array(z) #Transform z to an array.
      # if t==0.0:
@@ -47,7 +47,7 @@ def exact_F(z,t): #Exact F for testing purposes.
      # else:
      #      value = 0.4*np.cos(z)*(t*np.cos(t)-np.sin(t))/t**2
      value=np.zeros_like(z)
-     return np.cos(z) #value
+     return -z*np.exp(-z*z) #value
 def init_Er(z): #Initial radiation energy
      return exact_Er(z,0.0) #Initial radiation energy
 
@@ -85,7 +85,7 @@ x_right=2.0*np.pi 	#Right limit interval [x_left,x_right].
 # Discontinuous Galerkin method will be used to compute the coefficients(via solving a transport equation) of the chaos expansion. 
 # For phyisical 
 N_x=10  #Number of elements in the Galerkin discretization for physical space x.
-nBas=2   #Number of interpolating points in the Nodal DG basis. 
+nBas=5   #Number of interpolating points in the Nodal DG basis. 
 N_g=1   #Number of ghost cells.
 # For the angle part:
 N_mu=3 #Number of angles in the discretization of the angle part.
@@ -100,10 +100,11 @@ def main():
      basis=Basis(quadrature_x) #Create the Nodal basis object using the Gauss Lobatto points as nodes.
      residual = Residual(mesh,quadrature_x,basis,quadrature_mu,sigma,cv,eps) #Create the residual object.
      Project_Er = residual.L2_projection(init_Er) #Project the initial condition for Er.
+     grad_Er    = residual.discrete_gradient(Project_Er) #Compute the discrete gradient of Er.
      output  = Output(basis,mesh,quadrature_x,0,exact_datum,Final_Time) #Create the output object.
      filename = 'output.txt' #Output file name.
-     output.output_file(Project_Er,filename,10) #Output the projected initial condition for Er.
-     output.plot_from_file(filename,exact_Er) #Plot the projected initial condition for Er.
+     output.output_file(grad_Er,filename,10) #Output the projected initial condition for Er.
+     output.plot_from_file(filename,exact_F) #Plot the projected initial condition for Er.
 
      #kinetic=Kinetic(quadrature_mu,mesh,N_quadrature_in_x,basis,sigma,eps,cv,initial_datum,Final_Time)
      #kinetic.Evolve_Kinetic()
