@@ -14,13 +14,15 @@ from GLegendre_Quadrature import GLegendre_Quadrature
 #This will produce output. For Plotting. Will receive the DG coeffcients
 #of the chaos expansion coefficients. 
 class Output:
-    def __init__(self,basis,mesh,quadrature_in_x,gauss_point,exact_datum,Final_Time):
-    #def __init__(self,kinetic,basis,mesh,quadrature_in_x,gauss_point,exact_datum,Final_Time):
+    #def __init__(self,basis,mesh,quadrature_in_x,gauss_point,exact_datum,Final_Time):
+    def __init__(self,kinetic,basis,mesh,quadrature_in_x,quadrature_in_mu,gauss_point,exact_datum,Final_Time):
         #DG objects
-        #self.kinetic=kinetic                     #Kinetic equation solver.
+        self.kinetic=kinetic                     #Kinetic equation solver.
         self.basis=basis                         #basis function.
         self.mesh=mesh                           #mesh class
         self.quadrature_in_x=quadrature_in_x     #quadrature class for physical space x..
+        self.quadrature_in_mu=quadrature_in_mu #quadrature class for phase space mu.
+        #Physical space variables
         self.N_x=self.mesh.N_x                   #Number of elements in the physical space x.
         self.nBas=self.basis.N_quad               #Number of Nodal points in the Nodal DG basis.
         self.b=gauss_point                      #Gauss points in physical space.
@@ -28,8 +30,8 @@ class Output:
         self.range_x=self.mesh.range_x          #Range of the mesh
         self.range_internal_x=self.mesh.range_internal_x #Range of the mesh
         #Quadrature in phase space variables
-        #self.N_quad=self.quadrature.N_quad          #Number of quadrature points in phase space.
-       # self.mu, self.omega=self.quadrature.return_quadrature() #Quadrature points and weights in phase space.
+        self.N_quad=self.quadrature_in_mu.N_quad          #Number of quadrature points in phase space.
+        self.mu, self.omega=self.quadrature_in_mu.return_quadrature() #Quadrature points and weights in phase space.
         #----------------
         # Exact solution
         #----------------
@@ -45,19 +47,19 @@ class Output:
 # chaos_coeff, is a list that contains the DG coefficients  #
 # of the chaos expansion.                                   #
 #############################################################
-    def Exact_rho_at(self,xx,t):
-        return self.exact_rho(xx,self.mu[self.b],t) #Exact rho at the point xx and time t.
+    def Exact_rho_at(self,zz,t):
+        return self.exact_rho(zz,self.mu[self.b],t) #Exact rho at the point xx and time t.
+        
+    # def exact_energy(self,z,t): #Exact energy
+    #      z=np.array(z) #Transform z to an array.
+    #      return np.ones_like(z)
     
-    def exact_energy(self,z,t): #Exact energy
-         z=np.array(z) #Transform z to an array.
-         return np.ones_like(z)
-    
-    def exact_momentum(self, z, t):  # Exact momentum
-        z = np.array(z)  # Transform z to an array.
-        return np.zeros_like(z)  # Exact momentum is zero.
+    # def exact_momentum(self, z, t):  # Exact momentum
+    #     z = np.array(z)  # Transform z to an array.
+    #     return np.zeros_like(z)  # Exact momentum is zero.
     
     def output_solution(self):
-        #rho_coeff = self.kinetic.rho
+        rho_coeff = self.kinetic.rho
         Er_coeff = self.kinetic.Er
         F_coeff  = self.kinetic.F
 
@@ -66,17 +68,17 @@ class Output:
         #----------------
         # Creates output files
         #----------------
-        #self.output_file(rho_coeff[self.b,:],'rho.txt',lim_x=10)
-        self.output_file(Er_coeff,'er.txt',lim_x=10)
-        self.output_file(F_coeff,'f.txt',lim_x=10)
+        self.output_file(rho_coeff[self.b,:],'rho.txt',lim_x=10)
+        #self.output_file(Er_coeff,'er.txt',lim_x=10)
+        #self.output_file(F_coeff,'f.txt',lim_x=10)
         #self.output_file(energy_coeff,'energy.txt',lim_x=10)
         #self.output_file(momentum_coeff,'momentum.txt',lim_x=10)   
         #----------------
         # Plotting
         #----------------
-        self.plot_from_file('er.txt',self.exact_Er)
-        self.plot_from_file('f.txt',self.exact_F)
-        #self.plot_from_file('rho.txt',self.Exact_rho_at)
+        self.plot_from_file('rho.txt',self.Exact_rho_at)
+        #self.plot_from_file('er.txt',self.exact_Er)
+        #self.plot_from_file('f.txt',self.exact_F)
         #self.plot_from_file('energy.txt',self.exact_energy)
         #self.plot_from_file('momentum.txt',self.exact_momentum)
 

@@ -1,118 +1,103 @@
-#------------------------------------------------------------------------------------------------------------------------------
-# Solve the Conditional radiation transport system.
+from time import ctime
+from firedrake import * 
+from firedrake.petsc import PETSc
 
-#-----------------------------------------------------------------------------------------------------------------------------
-import numpy as np #import libraries that will be used
-#############
-#  Plotting #
-#############
+from math import pi
 import matplotlib.pyplot as plt
-from mpl_toolkits.mplot3d import Axes3D
-import matplotlib.tri as mtri
-##################
-# File maging    #
-##################
-import os #Package to handle output 
-import glob
-#############
-from Basis      import Basis
-from Mesh       import Mesh 
-from GLobatto_Quadrature import GLobatto_Quadrature
-from GLegendre_Quadrature import GLegendre_Quadrature
-from Residual  import Residual
-#from Kinetic    import Kinetic
-from Output     import Output
-#Parameters
-eps=1.0         #epsilon
-sigma=0.0       #opacity
-cv=0.1          #heat capacity
-#Define cross sectiom sigma
-#def sigma(x):
-#     return 1.0 #This data corresponds to periodic problem. See reference 
-#Initial conditions
-#def init_T(x): #Initial temperature
- #    return (3.0+np.sin(np.pi*x))/4.0
+import numpy as np
 
-def exact_Er(z,t): #Exact Er for testing purposes.
-     z=np.array(z) #Transform z to an array.
-     if t==0.0:
-          value = 2.0+0.4*np.sin(z)
-     else:
-          value = 2.0+0.4*np.sin(z)*np.sin(t)/t
-     return 0.5*np.exp(-z*z) #value
-def exact_F(z,t): #Exact F for testing purposes.
-     z=np.array(z) #Transform z to an array.
-     # if t==0.0:
-     #      value = np.zeros_like(z)
-     # else:
-     #      value = 0.4*np.cos(z)*(t*np.cos(t)-np.sin(t))/t**2
-     value=np.zeros_like(z)
-     return -z*np.exp(-z*z) #value
-def init_Er(z): #Initial radiation energy
-     return exact_Er(z,0.0) #Initial radiation energy
-
-def init_F(z): #Initial radiation flux
-     return exact_F(z,0.0) #Initial radiation flux
-
-def exact_rho(z,mu,t): #exact rho, 
-     #return np.sin(z-mu*t) #Initial density
-     return 1.0#(exact_I(z,mu,t)-1.5*mu*exact_F(z,t))/exact_Er(z,t)
-
-def init_rho(z,mu): #This probably has to be precomputed
-     z=np.array(z) #Transform z to an array.
-     #Initial density
-     return 0.5
-     #return exact_rho(z,mu,0.0) #Initial density
-
-def exact_I(z,mu,t): #Exact Intensity
-     return 1.0+0.2*np.sin(z-mu*t)
+#pylint: disable=invalid-name, unnecessary-lambda-assignment
+print_ = PETSc.Sys.Print
+# Mesh parameters
+left   = 0.0     # Left endpoint of the interval
+right  = 2.0*pi 
+Lx     = right - left # Length of the interval
+Nx     = 40 # Number of elements in the mesh
+h      = Lx/Nx  # Mesh size
+mesh_  = PeriodicIntervalMesh(Nx, Lx)  # Periodic mesh for the interval [left, right]
+x_     = SpatialCoordinate(mesh_)        # Spatial coordinate           
+#Finite element space parameters 
+degree = 1 # Polynomial degree of the finite element space
+fe = FiniteElement("DG","interval", degree, variant="GLL")  # Nodal DG using Gauss Lobatto-Legendre (GLL) nodes
+# Create the function space
+V = FunctionSpace(mesh_, fe) # Discontinuous Galerkin.
+# Time-stepping parameters
+Tmax = 0.5 # Final time of the simulation
+CFL = 0.01  # Courant-Friedrichs-Lewy condition for stability
+dt  = CFL*h/(2.0*(degree+1)+1)  # Time step size as a constant for Firedrake
+dtc = Constant(dt)  # Time step size as a constant for Firedrake
 
 
+u = Function(V) # Function to hold the solution
+u.project(sin(x_[0]))  # Initial condition
+
+u_np1, u_prev, dLu = Function(V), Function(V),  Function(V)
+du_trial  = TrialFunction(V) # Trial function for the DG space du/dt
+phi = TestFunction(V)  # Test function for the DG space
+
+# Equation
+n_ = FacetNormal(mesh_)
+mu = 1.0 # Advection speed
+mu_n = 0.5*(dot(mu, n_[0]) + abs(dot(mu, n_[0])))
+
+RHS = (u*grad(phi)[0]*dx 
+        -jump(phi)*jump(mu_n*u)*dS) #Right Hand Side
+L = LinearVariationalProblem(phi*du_trial*dx, RHS, dLu)
+u_solver = LinearVariationalSolver(L)
 
 
-#initial_datum=[init_rho,init_Er,init_F,init_T] # To be used when we implement the full system.
-initial_datum=[init_rho,init_Er,init_F] #Free streaming regime
-exact_datum  =[exact_rho,exact_Er,exact_F]
+# Time loop
+t = 0
+
+rk_order = 4
+if rk_order == 3:
+    rk_coeff = [(1/6., 1/6., 2/3.), (0., 1., 1/2.)]
+elif rk_order == 4:
+    rk_coeff = [(1/6., 1/3., 1./3., 1/6.), (0, 0.5, 0.5, 1.)]
+
+while t < Tmax:
+    # Update time step size if necessary
+    if t + dt > Tmax:  # Adjust the time step to not exceed T
+            dtc.assign(Tmax - t)
+    # RK loop
+    u_np1.assign(u)  # u^{n+1} = u^n.
+    u_prev.assign(u) # Save u^n for the other stages.
+    for i in range(len(rk_coeff[0])):
+        u.assign(u_prev) # Reset u to u^n for each stage
+        if i > 0:
+            u += rk_coeff[1][i]*dt*dLu
+        u_solver.solve()
+        u_np1 += rk_coeff[0][i]*dt*dLu
+    u.assign(u_np1)
+
+    t += float(dtc)
 
 
-#Physical space data x:
-x_left= 0.0 		#Left limit interval [x_left,x_right]. 
-x_right=2.0*np.pi 	#Right limit interval [x_left,x_right].
+print_(f"Finished at time t = {t}")
 
+#########################################################
+# Output and plotting
+#########################################################
+# Create a grid for plotting
+num_plot_points = 100
+x_vals = np.linspace(0, Lx, num_plot_points)
 
-
-# Define discretization parameters. 
-# Discontinuous Galerkin method will be used to compute the coefficients(via solving a transport equation) of the chaos expansion. 
-# For phyisical 
-N_x=10  #Number of elements in the Galerkin discretization for physical space x.
-nBas=5   #Number of interpolating points in the Nodal DG basis. 
-N_g=1   #Number of ghost cells.
-# For the angle part:
-N_mu=3 #Number of angles in the discretization of the angle part.
-
-#----------------------------------------------------------------------------------------------------------------------------
-
-def main():
-     Final_Time=0.0 #Final time of the simulation.
-     quadrature_x  = GLobatto_Quadrature(nBas) #Create the quadrature object for the physical space.
-     quadrature_mu = GLegendre_Quadrature(N_mu)
-     mesh=Mesh(N_x,N_g,x_left,x_right)
-     basis=Basis(quadrature_x) #Create the Nodal basis object using the Gauss Lobatto points as nodes.
-     residual = Residual(mesh,quadrature_x,basis,quadrature_mu,sigma,cv,eps) #Create the residual object.
-     Project_Er = residual.L2_projection(init_Er) #Project the initial condition for Er.
-     grad_Er    = residual.discrete_gradient(Project_Er) #Compute the discrete gradient of Er.
-     output  = Output(basis,mesh,quadrature_x,0,exact_datum,Final_Time) #Create the output object.
-     filename = 'output.txt' #Output file name.
-     output.output_file(grad_Er,filename,10) #Output the projected initial condition for Er.
-     output.plot_from_file(filename,exact_F) #Plot the projected initial condition for Er.
-
-     #kinetic=Kinetic(quadrature_mu,mesh,N_quadrature_in_x,basis,sigma,eps,cv,initial_datum,Final_Time)
-     #kinetic.Evolve_Kinetic()
-     #kinetic.Compute_Moments()
-     #b=0; #This is the gauss point in the phase space where we are evaluating the solution.
-     #print(quadrature_mu.g[b])
-     #output.output_solution()
-     
-     
-if __name__ == "__main__":
-    main()
+# Evaluate both functions on the grid
+u_exact = Function(V).interpolate(sin(x_[0]-Tmax))  # Exact solution
+# Print L2 errror
+l2_error = sqrt(assemble((u-u_exact)*(u-u_exact)*dx))
+print_(f"L2 error is {l2_error:.10f}")
+u_vals = np.array([u.at(xi,) for xi in x_vals])
+u_exact_vals = np.array([u_exact.at(xi,) for xi in x_vals])
+# Plot
+plt.figure(figsize=(8, 5))
+plt.plot(x_vals, u_vals, label="DG solution", linewidth=2)
+plt.plot(x_vals, u_exact_vals, label="Exact solution", linestyle='--', linewidth=2)
+plt.xlabel("x")
+plt.ylabel("u(x)")
+plt.title(f"DG vs Exact at t = {Tmax:.2f}")
+plt.legend()
+plt.grid(True)
+plt.tight_layout()
+plt.savefig(f"solution_at_t_{t:.2f}.png")
+#plt.show()

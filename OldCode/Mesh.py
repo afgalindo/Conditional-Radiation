@@ -5,6 +5,7 @@ class Mesh:
         self.Ng               = Number_of_ghost_cells # Number of ghost cells
         self.L                = Left_limit
         self.R                = Right_limit
+        self.L_x              = self.R-self.L #Length of the physical space x interval 
         self.N_x              = Number_of_Elements_x # Number of elements in the physical space x
         self.dx               = ((self.R - self.L)/self.N_x) # dx is the size of the elements in the physical space x
         self.range_x          = np.arange(0,2*self.Ng+self.N_x)  #indexes of the physical space x
