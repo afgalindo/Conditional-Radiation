@@ -17,7 +17,7 @@ import numpy as np
 mesh_params    = {"left": 0.0,"right": 2.0 * pi,"Nx": 20} # Mesh parameters
 fem_params     = {"degree": 1,"variant": "GLL"}            # Nodal DG with GLL nodes
 quad_params    = {"N": 5}                                 # Phase space quadrature parameters
-time_params    = {"Tmax": 0.1,"CFL": 0.1}                 # Time-stepping parameters
+time_params    = {"Tmax": 10.0,"CFL": 0.1}                 # Time-stepping parameters
 problem_params = {"epsilon": 1.0}                      # Problem parameters, not used in this example      
 ##################################################################
 # Exact solution and initial datum
@@ -48,18 +48,19 @@ def main():
     fe = FiniteElement("DG", "interval", degree, variant=DGtype)
     V  = FunctionSpace(mesh_, fe)  # Nodal Discontinuous Galerkin space
     # Gauss-Legendre quadrature for the phase space mu
-    mu_pre, omega_pre = np.polynomial.legendre.leggauss(N)  # Legendre-Gauss quadrature points and weights
+    mu_pre, w_pre = np.polynomial.legendre.leggauss(N)  # Legendre-Gauss quadrature points and weights
     mu = [Constant(mu_pre[i]) for i in range(N)] # Wrapping it up as a constant for each phase space point mu[i]
-    omega = [Constant(omega_pre[i]) for i in range(N)] #  Wrapping it up as a constant for each phase space point omega[i]
+    w = [Constant(w_pre[i]) for i in range(N)] #  Wrapping it up as a constant for each phase space point omega[i]
     # Inverse knudsen number.
     eps_inv   = Constant(1.0 / epsilon)  # Inverse of the Knudsen number, not used in this example 
     # Create time stepping parameters 
     dt  = CFL * h / (2.0 * (degree + 1) + 1)
     dtc = Constant(dt)
 
-
+    ################################################################
+    # Set up for rho
     ####################################################################################################################
-    # Set up initial conditions.
+    # Set up initial conditions for rho
     rho       = [Function(V).project(initial_rho(x_[0],mu[i])) for i in range(N)] # Create a list of functions for the density rho in each phase space point mu[i] 
     # Trial functions for the time derivative of rho
     rho_trial = [TrialFunction(V) for i in range(N)] # Trial functions for the DG space drho/dt
