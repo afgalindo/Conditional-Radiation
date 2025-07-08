@@ -67,7 +67,7 @@ class TransportSolver:
         self.phi       = [TestFunction(self.V) for _ in range(self.N)]
         self.mu_n      = [0.5 * (dot(self.mu[i], self.n) + abs(dot(self.mu[i], self.n))) for i in range(self.N)]
         # Eddington factor is the closure of the system
-        self.Edd       = Function(self.V)
+        self.Edd       = Function(self.V)#sum(self.mu[i]**2*self.w[i]*self.rho[i] for i in range(self.N))# 
         # For computing the discrete gradients we will need:
         self.un        = 0.5*(self.n + abs(self.n))  # To assist computation of the upwind flux for the discrete gradient.
         # Er is the energy function
@@ -80,7 +80,11 @@ class TransportSolver:
         self.F_trial  = TrialFunction(self.V)
         self.F_np1, self.F_prev, self.dLF = Function(self.V), Function(self.V), Function(self.V)
         self.theta    = TestFunction(self.V)
+        # For the source term
         self.source   = Function(self.V).assign(0.0)  # Source term
+        self.grad_Er = Function(self.V)  # Gradient of Er
+        self.grad_F  = Function(self.V)  # Gradient of F
+        self.grad_Edd = Function(self.V)  # Gradient of Eddington factor
     #################################################################
     def compute_eddington_factor(self, rho_):
         """
@@ -113,8 +117,8 @@ class TransportSolver:
         """ Returns the symbolic expresion for the source term in the transport equation.
         """
     
-        return ((mu_*grad_Er_-grad_F_)*rho_/Er_
-             -1.5*mu_*(mu_*grad_Er_*F_/(Er_*Er_)-(grad_Edd_*Er_+Edd_*grad_Er_)/Er_
+        return ((mu_*grad_Er_-grad_F_)*(rho_/Er_)
+             +1.5*mu_*(mu_*grad_Er_*F_/(Er_*Er_)-(grad_Edd_*Er_+Edd_*grad_Er_)/Er_
             +mu_*(grad_F_*Er_-F_*grad_Er_)/(Er_*Er_)))
         
      
@@ -124,16 +128,17 @@ class TransportSolver:
         """
         self.Edd=self.compute_eddington_factor(self.rho)
         self.wave_speed = conditional(self.Edd('+')>self.Edd('-'),sqrt(self.Edd('+')),sqrt(self.Edd('-'))) # maximum wave speed for the (Er,F) system
-        grad_Er  = self.compute_discrete_gradient(self.Er)
-        grad_F   = self.compute_discrete_gradient(self.F)
-        grad_Edd = self.compute_discrete_gradient(self.Edd)
+        self.grad_Er  = self.compute_discrete_gradient(self.Er)
+        self.grad_F   = self.compute_discrete_gradient(self.F)
+        self.grad_Edd = self.compute_discrete_gradient(self.Edd)
         # Compute the source term 
         source = []
         for i in range(self.N):
             source_func = Function(self.V)
-            source_expr = self.setup_source(self.mu[i], self.rho[i], self.Er, self.F, self.Edd, grad_Er,grad_F,grad_Edd)
-            source_func.interpolate(source_expr)
+            source_expr = self.setup_source(self.mu[i], self.rho[i], self.Er, self.F, self.Edd, self.grad_Er,self.grad_F,self.grad_Edd)
+            source_func = project(source_expr, self.V)
             source.append(source_func)
+
 
         self.RHS_rho = [
             self.eps_inv * (
@@ -184,11 +189,11 @@ class TransportSolver:
             self.setup_variational_problem()
             for i in range(self.N):
                 self.rho_solver[i].solve()
-                self.rho[i]+=self.dtc*self.dLrho[i]
+                self.rho_np1[i]=self.rho[i]+self.dtc*self.dLrho[i]
             self.Er_solver.solve()
-            self.Er+= self.dtc * self.dLEr
+            self.Er_np1=self.Er+ self.dtc * self.dLEr
             self.F_solver.solve()
-            self.F+=self.dtc * self.dLF
+            self.F_np1=self.F+self.dtc * self.dLF
             # for i in range(self.N):
             #     self.rho_np1[i].assign(self.rho[i])
             #     self.rho_prev[i].assign(self.rho[i])
@@ -205,9 +210,10 @@ class TransportSolver:
             #         self.rho_solver[i].solve()
             #         self.rho_np1[i] += rk_coeff[0][k] * float(self.dtc) * self.dLrho[i]
 
-            # for i in range(self.N):
-            #     self.rho[i].assign(self.rho_np1[i])
-
+            for i in range(self.N):
+                 self.rho[i].assign(self.rho_np1[i])
+            self.Er.assign(self.Er_np1)
+            self.F.assign(self.F_np1)
             t += float(self.dtc)
             count += 1
 
@@ -235,11 +241,11 @@ class TransportSolver:
             plt.plot(x_vals, exact_vals, label="Exact", linestyle='--', linewidth=2)
             plt.xlabel("x")
             plt.ylabel(r"$\rho(x, \mu)$")
-            plt.title(rf"$\mu = {self.mu_vals[i]:.3f}$, t = {self.Tmax:.2f}")
+            plt.title(rf"$\mu = {self.mu_vals[i]:.3f}$, t = {self.Tmax:.4f}")
             plt.legend()
             plt.grid(True)
             plt.tight_layout()
-            plt.savefig(os.path.join(plot_dir, f"rho_vs_exact_mu_{i}_t_{self.Tmax:.2f}.png"))
+            plt.savefig(os.path.join(plot_dir, f"rho_vs_exact_mu_{i}_t_{self.Tmax:.4f}.png"))
             plt.close()
 
         # Plot Er(x)
@@ -251,11 +257,11 @@ class TransportSolver:
         plt.plot(x_vals, exact_Er_vals, label="Exact $E_r$", linestyle='--', linewidth=2)
         plt.xlabel("x")
         plt.ylabel(r"$E_r(x)$")
-        plt.title(f"$E_r$ at t = {self.Tmax:.2f}")
+        plt.title(f"$E_r$ at t = {self.Tmax:.4f}")
         plt.legend()
         plt.grid(True)
         plt.tight_layout()
-        plt.savefig(os.path.join(plot_dir, f"Er_vs_exact_t_{self.Tmax:.2f}.png"))
+        plt.savefig(os.path.join(plot_dir, f"Er_vs_exact_t_{self.Tmax:.4f}.png"))
         plt.close()
 
         # Plot F(x)
@@ -267,10 +273,10 @@ class TransportSolver:
         plt.plot(x_vals, exact_F_vals, label="Exact $F$", linestyle='--', linewidth=2)
         plt.xlabel("x")
         plt.ylabel(r"$F(x)$")
-        plt.title(f"$F$ at t = {self.Tmax:.2f}")
+        plt.title(f"$F$ at t = {self.Tmax:.4f}")
         plt.legend()
         plt.grid(True)
         plt.tight_layout()
-        plt.savefig(os.path.join(plot_dir, f"F_vs_exact_t_{self.Tmax:.2f}.png"))
+        plt.savefig(os.path.join(plot_dir, f"F_vs_exact_t_{self.Tmax:.4f}.png"))
         plt.close()
 
