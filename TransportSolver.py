@@ -231,7 +231,7 @@ class TransportSolver:
             numerical_vals = np.array([self.rho[i].at(xi) for xi in x_vals])
 
             plt.figure(figsize=(8, 5))
-            #plt.plot(x_vals, numerical_vals, label=f"DG (μ = {self.mu_vals[i]:.3f})", linewidth=2)
+            plt.plot(x_vals, numerical_vals, label=f"DG (μ = {self.mu_vals[i]:.3f})", linewidth=2)
             plt.plot(x_vals, exact_vals, label="Exact", linestyle='--', linewidth=2)
             plt.xlabel("x")
             plt.ylabel(r"$\rho(x, \mu)$")

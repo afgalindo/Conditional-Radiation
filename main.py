@@ -21,7 +21,7 @@ def exact_Er(x, t):
     if t == 0.0:
         valEr=2.0+0.4*sin(x)
     else:
-        valEr=2.0+4.0*sin(x)*sin(t)/t
+        valEr=2.0+0.4*sin(x)*sin(t)/t
     return valEr
 
 def initial_Er(x):
@@ -45,17 +45,18 @@ def exact_rho(x, mu, t):
     else:
          val_rho=(exact_I(x, mu,t)- 1.5*mu*exact_F(x,t))/exact_Er(x,t)
     return val_rho
+
 def initial_rho(x, mu):
     return 0.5
 if __name__ == "__main__":
   
 
-    mesh_params = {"left": 0.0, "right": 2.0 * pi, "Nx": 40}
+    mesh_params = {"left": 0.0, "right": 2.0 * pi, "Nx": 100}
     fem_params = {"degree": 2, "variant": "GLL"}
     h = (mesh_params["right"] - mesh_params["left"])/ mesh_params["Nx"]
     delta_t = 0.1* h / (2.0*(fem_params["degree"]+1)+1)
-    quad_params = {"N": 5}
-    time_params = {"Tmax": delta_t, "CFL": 0.1}
+    quad_params = {"N": 10}
+    time_params = {"Tmax": delta_t, "CFL": 0.01}
     problem_params = {"epsilon": 1.0}
 
     print(f"Delta t: {delta_t:.12f}")
