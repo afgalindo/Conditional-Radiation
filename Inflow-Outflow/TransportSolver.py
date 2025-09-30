@@ -187,7 +187,7 @@ class TransportSolver:
         self.RHS_rho = [self.eps_inv * ((self.mu[i] * self.rho[i] * grad(self.phi[i])[0]+ self.rho[i]/self.Er * (self.grad_F - self.mu[i]*self.grad_Er) * self.phi[i]+ 1.5*self.mu[i] * ( self.grad_Edd+ self.Edd*self.grad_Er/self.Er- self.mu[i]*self.grad_F/self.Er ) * self.phi[i])*dx- 
                                         ( (self.phi[i]("+") - self.phi[i]("-"))* ( self.mu_n[i]("+")*self.rho[i]("+") - self.mu_n[i]("-")*self.rho[i]("-") )) * dS
                                         - conditional(dot(self.mu[i],self.n) < 0, self.phi[i]*dot(self.mu[i],self.n)*self.rho_in[i], 0.0)*ds-conditional(dot(self.mu[i],self.n) > 0, self.phi[i]*dot(self.mu[i],self.n)*self.rho_out[i], 0.0)*ds) for i in range(self.N)]
-
+        
         self.L_rho = [LinearVariationalProblem(self.phi[i] * self.rho_trial[i] * dx,self.RHS_rho[i], self.dLrho[i]) for i in range(self.N)]
         self.rho_solver = [LinearVariationalSolver(self.L_rho[i]) for i in range(self.N)]
     ################################################################
@@ -196,12 +196,13 @@ class TransportSolver:
         #self.RHS_Er = self.eps_inv*(self.F*grad(self.tau)[0]*dx+((0.5*(self.F('+')+self.F('-'))-0.5*self.wave_speed*(self.Er('+')*self.n('+')+self.Er('-')*self.n('-')))*(self.tau('+')*self.n('+')+self.tau('-')*self.n('-')))*dS)+(self.eps_inv**2*self.sigma*(self.T**4-self.Er)*self.tau)*dx
         self.RHS_Er = self.eps_inv*(self.F*grad(self.tau)[0]*dx+((0.5*(self.F('+')+self.F('-')) \
                         -0.5*self.wave_speed*(self.Er('+')*self.n('+')+self.Er('-')*self.n('-')))*(self.tau('+')*self.n('+')+self.tau('-')*self.n('-')))*dS\
-                        +(0.5*(self.F_in+self.F-(self.Er-self.E_in)/3.0))*self.tau*ds(1)-(0.5*(self.F+self.F_out-(self.E_out-self.Er)/3.0))*self.tau*ds(2))  # Placeholder for boundary conditions
+                        -(0.5*(self.F_in+self.F-(self.Er-self.E_in)/sqrt(3.0)))*self.tau*ds(1)+(0.5*(self.F+self.F_out-(self.E_out-self.Er)/sqrt(3.0)))*self.tau*ds(2))  # Placeholder for boundary conditions
         self.L_Er = LinearVariationalProblem(self.tau*self.Er_trial*dx, self.RHS_Er, self.dLEr)
 
         # Right Hand Side and Linear Variational Problem for F
         
-        self.RHS_F = self.eps_inv*((self.Edd*self.Er*grad(self.theta)[0]*dx+((0.5*(self.Edd('+')*self.Er('+')+self.Edd('-')*self.Er('-'))-0.5*self.wave_speed*(self.F('+')*self.n('+')+self.F('-')*self.n('-')))*(self.theta('+')*self.n('+')+self.theta('-')*self.n('-')))*dS))
+        self.RHS_F = self.eps_inv*((self.Edd*self.Er*grad(self.theta)[0]*dx+((0.5*(self.Edd('+')*self.Er('+')+self.Edd('-')*self.Er('-'))-0.5*self.wave_speed*(self.F('+')*self.n('+')+self.F('-')*self.n('-')))*(self.theta('+')*self.n('+')+self.theta('-')*self.n('-')))*dS)\
+                        -(0.5*(self.Edd_in*self.E_in+self.Edd*self.Er-(self.F-self.F_in)/sqrt(3.0)))*self.theta*ds(1)+(0.5*(self.Edd*self.Er+self.Edd_out*self.E_out-(self.F_out-self.F)/sqrt(3.0)))*self.theta*ds(2)) 
         
         self.L_F = LinearVariationalProblem(self.theta*self.F_trial*dx, self.RHS_F, self.dLF)
         

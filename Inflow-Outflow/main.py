@@ -17,11 +17,11 @@ def initial_I(x, mu):
     return exact_I(x, mu, 0.0)
 # Er information.
 def exact_Er(x, t):
-    valEr =0.0 
-    if t == 0.0:
-        valEr=2.0+0.4*sin(x)
-    else:
-        valEr=2.0+0.4*sin(x)*sin(t)/t
+    valEr =1.0 
+    # if t == 0.0:
+    #     valEr=2.0+0.4*sin(x)
+    # else:
+    #     valEr=2.0+0.4*sin(x)*sin(t)/t
     return valEr
 
 def initial_Er(x):
@@ -42,11 +42,11 @@ def initial_F(x):
     return 0.0
 
 def exact_rho(x, mu, t):
-    val_rho = 0.0
-    if t == 0.0:
-         val_rho = 0.5
-    else:
-         val_rho=(exact_I(x, mu,t)- 1.5*mu*exact_F(x,t))/exact_Er(x,t)
+    val_rho = 0.5
+    # if t == 0.0:
+    #      val_rho = 0.5
+    # else:
+    #      val_rho=(exact_I(x, mu,t)- 1.5*mu*exact_F(x,t))/exact_Er(x,t)
     return val_rho
     #return exact_I(x,mu,t)
 def initial_rho(x, mu):
@@ -62,7 +62,7 @@ if __name__ == "__main__":
     fem_params = {"degree": 0, "variant": "GLL"}
     h = (mesh_params["right"] - mesh_params["left"])/ mesh_params["Nx"]
     quad_params = {"N": 5}
-    time_params = {"Tmax": 0.0001, "CFL":1/(2.0*(fem_params["degree"]+1)+1) } 
+    time_params = {"Tmax": 1.0, "CFL":1/(2.0*(fem_params["degree"]+1)+1) } 
     problem_params = {"epsilon": 1.0}
 
     #print(f"Delta t: {delta_t:.12f}")
