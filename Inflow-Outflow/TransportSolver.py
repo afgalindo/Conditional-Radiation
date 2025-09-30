@@ -42,7 +42,7 @@ class TransportSolver:
         self.Lx                        = self.right - self.left
         self.h                         = self.Lx / self.Nx
 
-        self.mesh                      = PeriodicIntervalMesh(self.Nx, self.Lx)
+        self.mesh                      = IntervalMesh(self.Nx, self.Lx)
         self.x                         = SpatialCoordinate(self.mesh)
         self.n_                        = FacetNormal(self.mesh)
         self.n                         = self.n_[0]          
@@ -58,8 +58,8 @@ class TransportSolver:
         self.dt                        = self.CFL * self.h / (2.0 * (self.degree + 1) + 1)
         self.dtc                       = Constant(self.dt)
         # This needs to be changed to a variable sigma and CV, here just for testing purposes
-        self.sigma                     = 1.0
-        self.C_v                       = 10.0**6
+        #self.sigma                     = 0.0
+        #self.C_v                       = 10.0**6
         # Initialize fields
         #rho is the conditional distribution function
         self.rho       = [Function(self.V).interpolate(self.initial_rho_fn(self.x[0], self.mu[i])) for i in range(self.N)]
@@ -91,11 +91,24 @@ class TransportSolver:
         self.grad_Er = Function(self.V)  # Gradient of Er
         self.grad_F  = Function(self.V)  # Gradient of F
         self.grad_Edd = Function(self.V)  # Gradient of Eddington factor
+                ########################
+        # Boundary conditions #
+        # placehlder #
+        ########################
+        self.E_in = Constant(1.0)
+        self.F_in = Constant(0.0)
+        self.E_out= Constant(1.0)
+        self.F_out= Constant(0.0)
+        self.Edd_in= Constant(1.0/3.0)
+        self.Edd_out=Constant(1.0/3.0)
+        self.rho_in = [ Constant(0.5) for _ in range(self.N)] #placeholder
+        self.rho_out= [ Constant(0.5) for _ in range(self.N)] #placeholder
+        ########################
         # For the termal variable
-        self.T        = Function(self.V).interpolate(self.initial_T(self.x[0]))
-        self.T_trial  = TrialFunction(self.V)
-        self.T_np1, self.T_prev, self.dLT = Function(self.V), Function(self.V), Function(self.V)
-        self.varphi   = TestFunction(self.V)
+        #self.T        = Function(self.V).interpolate(self.initial_T(self.x[0]))
+        #self.T_trial  = TrialFunction(self.V)
+        #self.T_np1, self.T_prev, self.dLT = Function(self.V), Function(self.V), Function(self.V)
+        #self.varphi   = TestFunction(self.V)
         #Matrices to ensure invariant preservation.
         self.Proj = np.zeros((self.N,self.N))
         self.Initialize_Projection_Matrix() 
@@ -103,10 +116,11 @@ class TransportSolver:
         self.update_RHS()
         self.setup_variational_problem_rho()
         self.setup_variational_problem_Er_F()
-        self.setup_variational_problem_T()
+        #self.setup_variational_problem_T()
         #To test the invariants:
         self.zero_moment_rho  = Function(self.V).assign(0.0) # Will contain the zero moment.
         self.first_moment_rho = Function(self.V).assign(0.0) # Will contain the first moment. 
+
 
     #################################################################
     def compute_eddington_factor(self, rho_):
@@ -120,7 +134,7 @@ class TransportSolver:
         
         return eddington
     ##################################################################
-    def compute_discrete_gradient(self,f):
+    def compute_discrete_gradient(self,f,f_in):
         """ Compute the discrete gradient of a function f in the DG space.
         """
         #Note I am using the upwind flux, this may have to be changed 
@@ -129,8 +143,10 @@ class TransportSolver:
         partial_f_trial = TrialFunction(self.V)
         phi = TestFunction(self.V)
 
-        RHS_grad =  ((phi("+") - phi("-")) *
-                   (self.un("+") * f("+") - self.un("-") * f("-"))) * dS-(f * grad(phi)[0] * dx)
+        RHS_grad = ((phi("+") - phi("-")) *(self.un("+") * f("+") - self.un("-") * f("-"))) * dS \
+            - (f * grad(phi)[0]) * dx \
+                - (f_in * phi) * ds(1) \
+                    + (f * phi) * ds(2)  
         L_grad = LinearVariationalProblem(phi * partial_f_trial * dx, RHS_grad, grad_f)
         grad_f_solver = LinearVariationalSolver(L_grad)
         grad_f_solver.solve()
@@ -167,36 +183,42 @@ class TransportSolver:
     def setup_variational_problem_rho(self):
         """ Set up the variational problem for the transport equation.
         """
-        self.RHS_rho = [self.eps_inv * ((self.mu[i] * self.rho[i] * grad(self.phi[i])[0]+ self.rho[i]/self.Er * (self.grad_F - self.mu[i]*self.grad_Er) * self.phi[i]+ 1.5*self.mu[i] * ( self.grad_Edd+ self.Edd*self.grad_Er/self.Er- self.mu[i]*self.grad_F/self.Er ) * self.phi[i]+self.sigma/self.Er*(self.T**4)*(0.5-self.rho[i])*self.phi[i])*dx- ( (self.phi[i]("+") - self.phi[i]("-"))* ( self.mu_n[i]("+")*self.rho[i]("+") - self.mu_n[i]("-")*self.rho[i]("-") )) * dS) for i in range(self.N)]
+        #self.RHS_rho = [self.eps_inv * ((self.mu[i] * self.rho[i] * grad(self.phi[i])[0]+ self.rho[i]/self.Er * (self.grad_F - self.mu[i]*self.grad_Er) * self.phi[i]+ 1.5*self.mu[i] * ( self.grad_Edd+ self.Edd*self.grad_Er/self.Er- self.mu[i]*self.grad_F/self.Er ) * self.phi[i]+self.sigma/self.Er*(self.T**4)*(0.5-self.rho[i])*self.phi[i])*dx- ( (self.phi[i]("+") - self.phi[i]("-"))* ( self.mu_n[i]("+")*self.rho[i]("+") - self.mu_n[i]("-")*self.rho[i]("-") )) * dS) for i in range(self.N)]
+        self.RHS_rho = [self.eps_inv * ((self.mu[i] * self.rho[i] * grad(self.phi[i])[0]+ self.rho[i]/self.Er * (self.grad_F - self.mu[i]*self.grad_Er) * self.phi[i]+ 1.5*self.mu[i] * ( self.grad_Edd+ self.Edd*self.grad_Er/self.Er- self.mu[i]*self.grad_F/self.Er ) * self.phi[i])*dx- 
+                                        ( (self.phi[i]("+") - self.phi[i]("-"))* ( self.mu_n[i]("+")*self.rho[i]("+") - self.mu_n[i]("-")*self.rho[i]("-") )) * dS
+                                        - conditional(dot(self.mu[i],self.n) < 0, self.phi[i]*dot(self.mu[i],self.n)*self.rho_in[i], 0.0)*ds-conditional(dot(self.mu[i],self.n) > 0, self.phi[i]*dot(self.mu[i],self.n)*self.rho_out[i], 0.0)*ds) for i in range(self.N)]
 
         self.L_rho = [LinearVariationalProblem(self.phi[i] * self.rho_trial[i] * dx,self.RHS_rho[i], self.dLrho[i]) for i in range(self.N)]
         self.rho_solver = [LinearVariationalSolver(self.L_rho[i]) for i in range(self.N)]
     ################################################################
     def setup_variational_problem_Er_F(self):
         # set up for Er and F
-        self.RHS_Er = self.eps_inv*(self.F*grad(self.tau)[0]*dx+((0.5*(self.F('+')+self.F('-'))-0.5*self.wave_speed*(self.Er('+')*self.n('+')+self.Er('-')*self.n('-')))*(self.tau('+')*self.n('+')+self.tau('-')*self.n('-')))*dS)+(self.eps_inv**2*self.sigma*(self.T**4-self.Er)*self.tau)*dx
+        #self.RHS_Er = self.eps_inv*(self.F*grad(self.tau)[0]*dx+((0.5*(self.F('+')+self.F('-'))-0.5*self.wave_speed*(self.Er('+')*self.n('+')+self.Er('-')*self.n('-')))*(self.tau('+')*self.n('+')+self.tau('-')*self.n('-')))*dS)+(self.eps_inv**2*self.sigma*(self.T**4-self.Er)*self.tau)*dx
+        self.RHS_Er = self.eps_inv*(self.F*grad(self.tau)[0]*dx+((0.5*(self.F('+')+self.F('-')) \
+                        -0.5*self.wave_speed*(self.Er('+')*self.n('+')+self.Er('-')*self.n('-')))*(self.tau('+')*self.n('+')+self.tau('-')*self.n('-')))*dS\
+                        +(0.5*(self.F_in+self.F-(self.Er-self.E_in)/3.0))*self.tau*ds(1)-(0.5*(self.F+self.F_out-(self.E_out-self.Er)/3.0))*self.tau*ds(2))  # Placeholder for boundary conditions
         self.L_Er = LinearVariationalProblem(self.tau*self.Er_trial*dx, self.RHS_Er, self.dLEr)
 
         # Right Hand Side and Linear Variational Problem for F
         
-        self.RHS_F = self.eps_inv*((self.Edd*self.Er*grad(self.theta)[0]*dx+((0.5*(self.Edd('+')*self.Er('+')+self.Edd('-')*self.Er('-'))-0.5*self.wave_speed*(self.F('+')*self.n('+')+self.F('-')*self.n('-')))*(self.theta('+')*self.n('+')+self.theta('-')*self.n('-')))*dS))-(self.eps_inv**2*self.sigma*self.F*self.theta)*dx
+        self.RHS_F = self.eps_inv*((self.Edd*self.Er*grad(self.theta)[0]*dx+((0.5*(self.Edd('+')*self.Er('+')+self.Edd('-')*self.Er('-'))-0.5*self.wave_speed*(self.F('+')*self.n('+')+self.F('-')*self.n('-')))*(self.theta('+')*self.n('+')+self.theta('-')*self.n('-')))*dS))
         
         self.L_F = LinearVariationalProblem(self.theta*self.F_trial*dx, self.RHS_F, self.dLF)
         
         self.Er_solver = LinearVariationalSolver(self.L_Er)
         self.F_solver  = LinearVariationalSolver(self.L_F)
     ################################################################
-    def setup_variational_problem_T(self):
-        #set up RHS
-        self.RHS_T = (self.eps_inv**2)*self.sigma*(self.Er-self.T**4)*(self.varphi)*dx
-        self.L_T = LinearVariationalProblem(self.varphi*self.C_v*self.T_trial*dx,self.RHS_T,self.dLT)
-        self.T_solver = LinearVariationalSolver(self.L_T)
+    #def setup_variational_problem_T(self):
+    #    #set up RHS
+    #    self.RHS_T = (self.eps_inv**2)*self.sigma*(self.Er-self.T**4)*(self.varphi)*dx
+    #    self.L_T = LinearVariationalProblem(self.varphi*self.C_v*self.T_trial*dx,self.RHS_T,self.dLT)
+    #    self.T_solver = LinearVariationalSolver(self.L_T)
     ###################################################################
     def update_RHS(self):
         self.Edd.assign(self.compute_eddington_factor(self.rho))
-        self.grad_Er.assign(self.compute_discrete_gradient(self.Er))
-        self.grad_F.assign(self.compute_discrete_gradient(self.F))
-        self.grad_Edd.assign(self.compute_discrete_gradient(self.Edd))
+        self.grad_Er.assign(self.compute_discrete_gradient(self.Er,self.E_in))
+        self.grad_F.assign(self.compute_discrete_gradient(self.F,self.F_in))
+        self.grad_Edd.assign(self.compute_discrete_gradient(self.Edd,self.Edd_in))
     ###################################################################
     def run(self, rk_order=3):
         #self.setup_variational_problem()
@@ -247,8 +269,8 @@ class TransportSolver:
             self.F_prev.assign(self.F)
             self.F_np1.assign(self.F)
 
-            self.T_prev.assign(self.T)
-            self.T_np1.assign(self.T)
+            #self.T_prev.assign(self.T)
+            #self.T_np1.assign(self.T)
             
             for k in range(len(rk_coeff[0])):
                 
@@ -258,7 +280,7 @@ class TransportSolver:
 
                 self.Er.assign(self.Er_prev)
                 self.F.assign(self.F_prev)
-                self.T.assign(self.T_prev)
+                #self.T.assign(self.T_prev)
 
                 # Increment stage values
                 if k > 0:
@@ -266,12 +288,12 @@ class TransportSolver:
                         self.rho[i] += rk_coeff[1][k] * self.dt * self.dLrho[i]
                     self.Er+= rk_coeff[1][k] * self.dt * self.dLEr
                     self.F += rk_coeff[1][k] * self.dt * self.dLF
-                    self.T += rk_coeff[1][k] * self.dt * self.dLT
+                    #self.T += rk_coeff[1][k] * self.dt * self.dLT
                 # Recompute residuals
                 self.update_RHS()
                 self.setup_variational_problem_rho()
                 self.setup_variational_problem_Er_F()
-                self.setup_variational_problem_T()
+                #self.setup_variational_problem_T()
 
                 for i in range(self.N):
                     self.rho_solver[i].solve()
@@ -287,14 +309,14 @@ class TransportSolver:
                 self.F_solver.solve()
                 self.F_np1+=rk_coeff[0][k]* self.dt* self.dLF
 
-                self.T_solver.solve()
-                self.T_np1+=rk_coeff[0][k]* self.dt* self.dLT
+               # self.T_solver.solve()
+               # self.T_np1+=rk_coeff[0][k]* self.dt* self.dLT
 
             for i in range(self.N):
                  self.rho[i].assign(self.rho_np1[i])
             self.Er.assign(self.Er_np1)
             self.F.assign(self.F_np1)
-            self.T.assign(self.T_np1)
+            #self.T.assign(self.T_np1)
             t += float(self.dtc)
             count += 1
             self.update_RHS()
@@ -317,22 +339,22 @@ class TransportSolver:
 
         x_vals = np.linspace(self.left, self.right, num_plot_points)
 
-        # # Plot rho(x, mu) for each mu value
-        # for i in range(self.N):
-        #     #exact_vals = np.array([self.exact_rho_fn(x, self.mu_vals[i], self.Tmax) for x in x_vals])
-        #     numerical_vals = np.array([self.rho[i].at(xi) for xi in x_vals])
+        # Plot rho(x, mu) for each mu value
+        for i in range(self.N):
+            #exact_vals = np.array([self.exact_rho_fn(x, self.mu_vals[i], self.Tmax) for x in x_vals])
+            numerical_vals = np.array([self.rho[i].at(xi) for xi in x_vals])
 
-        #     plt.figure(figsize=(8, 5))
-        #     plt.plot(x_vals, numerical_vals, label=f"DG (μ = {self.mu_vals[i]:.3f})", linewidth=2)
-        #     #plt.plot(x_vals, exact_vals, label="Exact", linestyle='--', linewidth=2)
-        #     plt.xlabel("x")
-        #     plt.ylabel(r"$\rho(x, \mu)$")
-        #     plt.title(rf"$\mu = {self.mu_vals[i]:.3f}$, t = {self.Tmax:.4f}")
-        #     plt.legend()
-        #     plt.grid(True)
-        #     plt.tight_layout()
-        #     plt.savefig(os.path.join(plot_dir, f"rho_vs_exact_mu_{i}_t_{self.Tmax:.4f}.png"))
-        #     plt.close()
+            plt.figure(figsize=(8, 5))
+            plt.plot(x_vals, numerical_vals, label=f"DG (μ = {self.mu_vals[i]:.3f})", linewidth=2)
+            #plt.plot(x_vals, exact_vals, label="Exact", linestyle='--', linewidth=2)
+            plt.xlabel("x") 
+            plt.ylabel(r"$\rho(x, \mu)$")
+            plt.title(rf"$\mu = {self.mu_vals[i]:.3f}$, t = {self.Tmax:.4f}")
+            plt.legend()
+            plt.grid(True)
+            plt.tight_layout()
+            plt.savefig(os.path.join(plot_dir, f"rho_vs_exact_mu_{i}_t_{self.Tmax:.4f}.png"))
+            plt.close()
 
         # Plot Er(x)
         #exact_Er_vals = np.array([self.exact_Er(x, self.Tmax) for x in x_vals])
@@ -406,19 +428,19 @@ class TransportSolver:
 
         #Plot test 
 
-        Test_values  =np.array([(self.Er.at(xi))**(0.25) for xi in x_vals])
-        Exact_values =np.array([ self.T.at(xi) for xi in x_vals])
-        plt.figure(figsize=(8, 5))
-        plt.plot(x_vals, Test_values,  label="DG $E_r^(1/4)$", linewidth=2)
-        plt.plot(x_vals, Exact_values, label="Ideal",linestyle='--', linewidth=2)
-        plt.xlabel("x")
-        plt.ylabel(r"$E_r(x)^(0.25)$")
-        plt.title(f"Test at t = {self.Tmax:.4f}")
-        plt.legend()
-        plt.grid(True)
-        plt.tight_layout()
-        plt.savefig(os.path.join(plot_dir, f"Test_at_t_{self.Tmax:.4f}.png"))
-        plt.close()
+        # Test_values  =np.array([(self.Er.at(xi))**(0.25) for xi in x_vals])
+        # Exact_values =np.array([ self.T.at(xi) for xi in x_vals])
+        # plt.figure(figsize=(8, 5))
+        # plt.plot(x_vals, Test_values,  label="DG $E_r^(1/4)$", linewidth=2)
+        # plt.plot(x_vals, Exact_values, label="Ideal",linestyle='--', linewidth=2)
+        # plt.xlabel("x")
+        # plt.ylabel(r"$E_r(x)^(0.25)$")
+        # plt.title(f"Test at t = {self.Tmax:.4f}")
+        # plt.legend()
+        # plt.grid(True)
+        # plt.tight_layout()
+        # plt.savefig(os.path.join(plot_dir, f"Test_at_t_{self.Tmax:.4f}.png"))
+        # plt.close()
 
         
         # #Plot test 

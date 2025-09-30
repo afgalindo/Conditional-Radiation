@@ -26,7 +26,7 @@ def exact_Er(x, t):
 
 def initial_Er(x):
     #return exact_Er(x, 0.0) #for sigma =0. test
-    return 1.0+0.2*sin(2.0*pi*x)
+    return 1.0
     #return 2.0
 
 def exact_F(x,t):
@@ -62,7 +62,7 @@ if __name__ == "__main__":
     fem_params = {"degree": 0, "variant": "GLL"}
     h = (mesh_params["right"] - mesh_params["left"])/ mesh_params["Nx"]
     quad_params = {"N": 5}
-    time_params = {"Tmax": 10.0, "CFL":1/(2.0*(fem_params["degree"]+1)+1) } 
+    time_params = {"Tmax": 0.0001, "CFL":1/(2.0*(fem_params["degree"]+1)+1) } 
     problem_params = {"epsilon": 1.0}
 
     #print(f"Delta t: {delta_t:.12f}")
