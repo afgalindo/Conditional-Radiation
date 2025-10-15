@@ -17,57 +17,52 @@ def initial_I(x, mu):
     return exact_I(x, mu, 0.0)
 # Er information.
 def exact_Er(x, t):
-    valEr =1.0 
-    # if t == 0.0:
-    #     valEr=2.0+0.4*sin(x)
-    # else:
-    #     valEr=2.0+0.4*sin(x)*sin(t)/t
+    if t == 0.0:
+        valEr=2.0+0.4*sin(x)
+    else:
+        valEr=2.0+0.4*sin(x)*sin(t)/t
     return valEr
 
+
 def initial_Er(x):
-    #return exact_Er(x, 0.0) #for sigma =0. test
-    return 1.0
-    #return 2.0
+    return exact_Er(x, 0.0) #for sigma =0. test
 
 def exact_F(x,t):
-    valF = 0.0
-    # if t == 0.0:
-    #     valF = 0.0
-    # else:
-    #     valF = 0.4*cos(x)*(t*cos(t)-sin(t))/t**2
+    if t == 0.0:
+         valF = 0.0
+    else:
+         valF = 0.4*cos(x)*(t*cos(t)-sin(t))/t**2
     return valF
 
 def initial_F(x):
-    #return exact_F(x, 0.0) #for sigma =0. test
-    return 0.0
+    return exact_F(x, 0.0) #for sigma =0. test
+    
 
 def exact_rho(x, mu, t):
-    val_rho = 0.5
-    # if t == 0.0:
-    #      val_rho = 0.5
-    # else:
-    #      val_rho=(exact_I(x, mu,t)- 1.5*mu*exact_F(x,t))/exact_Er(x,t)
+    if t == 0.0:
+         val_rho = 0.5
+    else:
+         val_rho=(exact_I(x, mu,t)- 1.5*mu*exact_F(x,t))/exact_Er(x,t)
     return val_rho
-    #return exact_I(x,mu,t)
+
 def initial_rho(x, mu):
-    return 0.5
-    #return exact_I(x,mu,0.0)
+    return exact_rho(x, mu, 0.0)
 
 def initial_T(x):
     return 1.0
 if __name__ == "__main__":
   
 
-    mesh_params = {"left": 0.0, "right": 1.0, "Nx":20}
-    fem_params = {"degree": 0, "variant": "GLL"}
+    mesh_params = {"left": 0.0, "right": 2.0*pi, "Nx":100}
+    fem_params = {"degree": 1, "variant": "GLL"}
     h = (mesh_params["right"] - mesh_params["left"])/ mesh_params["Nx"]
-    quad_params = {"N": 5}
-    time_params = {"Tmax": 1.0, "CFL":1/(2.0*(fem_params["degree"]+1)+1) } 
+    quad_params = {"N": 10}
+    time_params = {"Tmax": 0.0001, "CFL":0.01/(2.0*(fem_params["degree"]+1)+1) } 
     problem_params = {"epsilon": 1.0}
 
     #print(f"Delta t: {delta_t:.12f}")
-    solver = TransportSolver(mesh_params, fem_params, quad_params, time_params, problem_params, exact_I,
-                             initial_rho_fn=initial_rho, exact_rho_fn=exact_rho, initial_Er=initial_Er,
+    solver = TransportSolver(mesh_params, fem_params, quad_params, time_params, problem_params,
+                             initial_rho=initial_rho, exact_rho=exact_rho, initial_Er=initial_Er,
                              exact_Er=exact_Er, initial_F=initial_F, exact_F=exact_F, initial_T=initial_T)
     solver.run()
     solver.plot()
