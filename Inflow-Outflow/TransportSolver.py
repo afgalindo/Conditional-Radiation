@@ -50,7 +50,8 @@ class TransportSolver:
         self.V                         = FunctionSpace(self.mesh, fe)
 
         self.mu_vals, self.w_vals      = np.polynomial.legendre.leggauss(self.N)
-    
+        self.pos_mu_idx               = [i for i in range(self.N) if (self.mu_vals[i] >= 0.0)]
+        self.neg_mu_idx               = [i for i in range(self.N) if self.mu_vals[i] < 0.0]                     
         self.mu                        = [Constant(mui) for mui in self.mu_vals]
         self.w                         = [Constant(wi) for wi in self.w_vals]
         self.eps_inv                   = Constant(1.0 / self.epsilon)
@@ -210,7 +211,24 @@ class TransportSolver:
         """ Set up the variational problem for the transport equation.
         """
         #self.RHS_rho = [self.eps_inv * ((self.mu[i] * self.rho[i] * grad(self.phi[i])[0]+ self.rho[i]/self.Er * (self.grad_F - self.mu[i]*self.grad_Er) * self.phi[i]+ 1.5*self.mu[i] * ( self.grad_Edd+ self.Edd*self.grad_Er/self.Er- self.mu[i]*self.grad_F/self.Er ) * self.phi[i]+self.sigma/self.Er*(self.T**4)*(0.5-self.rho[i])*self.phi[i])*dx- ( (self.phi[i]("+") - self.phi[i]("-"))* ( self.mu_n[i]("+")*self.rho[i]("+") - self.mu_n[i]("-")*self.rho[i]("-") )) * dS) for i in range(self.N)]
-        self.RHS_rho = [self.eps_inv * ((self.mu[i] * self.rho[i] * grad(self.phi[i])[0]+ (self.rho[i]/self.Er) * (self.grad_F - self.mu[i]*self.grad_Er) * self.phi[i]+ 1.5*self.mu[i] * ( self.grad_Edd+ self.Edd*(self.grad_Er/self.Er)- self.mu[i]*(self.grad_F/self.Er) ) * self.phi[i])*dx-( (self.phi[i]("+") - self.phi[i]("-"))* ( self.mu_n[i]("+")*self.rho[i]("+") - self.mu_n[i]("-")*self.rho[i]("-") )) * dS- conditional(dot(self.mu[i],self.n) < 0, self.phi[i]*dot(self.mu[i],self.n)*self.rho_in[i], self.phi[i]*dot(self.mu[i],self.n)*self.rho[i])*ds(1)-conditional(dot(self.mu[i],self.n) > 0, self.phi[i]*dot(self.mu[i],self.n)*self.rho_out[i], self.phi[i]*dot(self.mu[i],self.n)*self.rho[i])*ds(2)) for i in range(self.N)]
+        #self.RHS_rho = [self.eps_inv * ((self.mu[i] * self.rho[i] * grad(self.phi[i])[0]+ (self.rho[i]/self.Er) * (self.grad_F - self.mu[i]*self.grad_Er) * self.phi[i]+ 1.5*self.mu[i] * ( self.grad_Edd+ self.Edd*(self.grad_Er/self.Er)- self.mu[i]*(self.grad_F/self.Er) ) * self.phi[i])*dx-( (self.phi[i]("+") - self.phi[i]("-"))* ( self.mu_n[i]("+")*self.rho[i]("+") - self.mu_n[i]("-")*self.rho[i]("-") )) * dS- conditional(dot(self.mu[i],self.n) < 0, self.phi[i]*dot(self.mu[i],self.n)*self.rho_in[i], self.phi[i]*dot(self.mu[i],self.n)*self.rho[i])*ds(1)-conditional(dot(self.mu[i],self.n) > 0, self.phi[i]*dot(self.mu[i],self.n)*self.rho_out[i], self.phi[i]*dot(self.mu[i],self.n)*self.rho[i])*ds(2)) for i in range(self.N)]
+       
+        # Volume and interior surface terms of the Right Hand Side
+        self.RHS_rho = [(self.mu[i] * self.rho[i] * grad(self.phi[i])[0])*dx
+                        -( (self.phi[i]("+") - self.phi[i]("-"))* ( self.mu_n[i]("+")*self.rho[i]("+") - self.mu_n[i]("-")*self.rho[i]("-") )) * dS 
+                        for i in range(self.N)]
+        # TO ADD LATER: Boundary terms on the right hand side.
+        #.....
+        #.....
+        # Boundary terms of the Right Hand Side
+        # Inflow boundary
+        for i in self.pos_mu_idx:
+            self.RHS_rho[i] += -self.mu[i]*self.rho[i]*self.phi[i]*ds(2) + self.mu[i]*self.rho_in[i]*self.phi[i]*ds(1)
+        # Outflow boundary
+        for i in self.neg_mu_idx:
+            self.RHS_rho[i] += -self.mu[i]*self.rho_out[i]*self.phi[i]*ds(2) + self.mu[i]*self.rho[i]*self.phi[i]*ds(1)
+        # Scale right hand side by 1/epsilon
+        self.RHS_rho = [self.eps_inv * self.RHS_rho[i] for i in range(self.N)] 
         self.L_rho = [LinearVariationalProblem(self.phi[i] * self.rho_trial[i] * dx,self.RHS_rho[i], self.dLrho[i]) for i in range(self.N)]
         self.rho_solver = [LinearVariationalSolver(self.L_rho[i]) for i in range(self.N)]
     ################################################################
@@ -238,24 +256,24 @@ class TransportSolver:
     def update_RHS(self,t):
         # Update boundary conditions
         #Inflow boundary conditions
-        self.E_in.assign(self.exact_Er(self.left,t))
-        self.F_in.assign(self.exact_F(self.left,t))
-        self.Edd_in.assign(self.compute_inflow_value_eddington(t))
-        self.wave_speed_in.assign(sqrt(self.Edd_in))
-        for i in range(self.N):
+        #self.E_in.assign(self.exact_Er(self.left,t))
+        #self.F_in.assign(self.exact_F(self.left,t))
+        #self.Edd_in.assign(self.compute_inflow_value_eddington(t))
+        #self.wave_speed_in.assign(sqrt(self.Edd_in))
+        for i in self.pos_mu_idx:
             self.rho_in[i].assign(self.exact_rho(self.left,self.mu_vals[i],t))
         #Outflow boundary conditions
-        self.E_out.assign(self.exact_Er(self.right,t))
-        self.F_out.assign(self.exact_F(self.right,t))
-        self.Edd_out.assign(self.compute_outflow_value_eddington(t))
-        self.wave_speed_out.assign(sqrt(self.Edd_out))
-        for i in range(self.N):
+        #self.E_out.assign(self.exact_Er(self.right,t))
+        #self.F_out.assign(self.exact_F(self.right,t))
+        #self.Edd_out.assign(self.compute_outflow_value_eddington(t))
+        #self.wave_speed_out.assign(sqrt(self.Edd_out))
+        for i in self.neg_mu_idx:
             self.rho_out[i].assign(self.exact_rho(self.right,self.mu_vals[i],t))   
         #############################################################
-        self.Edd.assign(self.compute_eddington_factor(self.rho))
-        self.grad_Er.assign(self.compute_discrete_gradient(self.Er,self.E_in))
-        self.grad_F.assign(self.compute_discrete_gradient(self.F,self.F_in))
-        self.grad_Edd.assign(self.compute_discrete_gradient(self.Edd,self.Edd_in))
+        #self.Edd.assign(self.compute_eddington_factor(self.rho))
+        #self.grad_Er.assign(self.compute_discrete_gradient(self.Er,self.E_in))
+        #self.grad_F.assign(self.compute_discrete_gradient(self.F,self.F_in))
+        #self.grad_Edd.assign(self.compute_discrete_gradient(self.Edd,self.Edd_in))
     ###################################################################
     def run(self):
         t = 0
@@ -273,39 +291,39 @@ class TransportSolver:
             # 1) Update BC and rebuild variational problems *before* solving
             self.update_RHS(t)
             self.setup_variational_problem_rho()
-            self.setup_variational_problem_Er_F()
+            #self.setup_variational_problem_Er_F()
 
             # 2) Forward Euler step using CURRENT RHS
             for i in range(self.N):
                 self.rho_solver[i].solve()
 
             # Correction step
-            self.dLrho = self.Correct_residual_rho(self.dLrho)
+            #self.dLrho = self.Correct_residual_rho(self.dLrho)
 
             # Time advance
             for i in range(self.N):
                 self.rho_np1[i] = self.rho[i] + self.dtc * self.dLrho[i]
 
-            self.Er_solver.solve()
-            self.Er_np1 = self.Er + self.dtc * self.dLEr
+            #self.Er_solver.solve()
+            #self.Er_np1 = self.Er + self.dtc * self.dLEr
 
-            self.F_solver.solve()
-            self.F_np1 = self.F + self.dtc * self.dLF
+            #self.F_solver.solve()
+            #self.F_np1 = self.F + self.dtc * self.dLF
 
             # 3) Assign new fields
             for i in range(self.N):
                 self.rho[i].assign(self.rho_np1[i])
-            self.Er.assign(self.Er_np1)
-            self.F.assign(self.F_np1)
+            #self.Er.assign(self.Er_np1)
+            #self.F.assign(self.F_np1)
 
             #  4) Update time and counter
             t += float(self.dtc)
             count += 1
 
         # Final moment computation
-        for i in range(self.N):
-            self.zero_moment_rho  += self.rho[i] * self.w[i]
-            self.first_moment_rho += self.mu[i] * self.rho[i] * self.w[i]
+        #for i in range(self.N):
+        #    self.zero_moment_rho  += self.rho[i] * self.w[i]
+        #    self.first_moment_rho += self.mu[i] * self.rho[i] * self.w[i]
 
         print_(f"Finished at t = {t:.4f}")
 
@@ -340,36 +358,36 @@ class TransportSolver:
             plt.close()
 
         # Plot Er(x)
-        exact_Er_vals = np.array([self.exact_Er(x, self.Tmax) for x in x_vals])
-        numerical_Er_vals = np.array([self.Er.at(xi) for xi in x_vals])
+        # exact_Er_vals = np.array([self.exact_Er(x, self.Tmax) for x in x_vals])
+        # numerical_Er_vals = np.array([self.Er.at(xi) for xi in x_vals])
 
-        plt.figure(figsize=(8, 5))
-        plt.plot(x_vals, numerical_Er_vals, label="DG $E_r$", linewidth=2)
-        plt.plot(x_vals, exact_Er_vals, label="Exact $E_r$", linestyle='--', linewidth=2)
-        plt.xlabel("x")
-        plt.ylabel(r"$E_r(x)$")
-        plt.title(f"$E_r$ at t = {self.Tmax:.4f}")
-        plt.legend()
-        plt.grid(True)
-        plt.tight_layout()
-        plt.savefig(os.path.join(plot_dir, f"Er_vs_exact_t_{self.Tmax:.4f}.png"))
-        plt.close()
+        # plt.figure(figsize=(8, 5))
+        # plt.plot(x_vals, numerical_Er_vals, label="DG $E_r$", linewidth=2)
+        # plt.plot(x_vals, exact_Er_vals, label="Exact $E_r$", linestyle='--', linewidth=2)
+        # plt.xlabel("x")
+        # plt.ylabel(r"$E_r(x)$")
+        # plt.title(f"$E_r$ at t = {self.Tmax:.4f}")
+        # plt.legend()
+        # plt.grid(True)
+        # plt.tight_layout()
+        # plt.savefig(os.path.join(plot_dir, f"Er_vs_exact_t_{self.Tmax:.4f}.png"))
+        # plt.close()
 
-        # Plot F(x)
-        exact_F_vals = np.array([self.exact_F(x, self.Tmax) for x in x_vals])
-        numerical_F_vals = np.array([self.F.at(xi) for xi in x_vals])
+        # # Plot F(x)
+        # exact_F_vals = np.array([self.exact_F(x, self.Tmax) for x in x_vals])
+        # numerical_F_vals = np.array([self.F.at(xi) for xi in x_vals])
 
-        plt.figure(figsize=(8, 5))
-        plt.plot(x_vals, numerical_F_vals, label="DG $F$", linewidth=2)
-        plt.plot(x_vals, exact_F_vals, label="Exact $F$", linestyle='--', linewidth=2)
-        plt.xlabel("x")
-        plt.ylabel(r"$F(x)$")
-        plt.title(f"$F$ at t = {self.Tmax:.4f}")
-        plt.legend()
-        plt.grid(True)
-        plt.tight_layout()
-        plt.savefig(os.path.join(plot_dir, f"F_vs_exact_t_{self.Tmax:.4f}.png"))
-        plt.close()
+        # plt.figure(figsize=(8, 5))
+        # plt.plot(x_vals, numerical_F_vals, label="DG $F$", linewidth=2)
+        # plt.plot(x_vals, exact_F_vals, label="Exact $F$", linestyle='--', linewidth=2)
+        # plt.xlabel("x")
+        # plt.ylabel(r"$F(x)$")
+        # plt.title(f"$F$ at t = {self.Tmax:.4f}")
+        # plt.legend()
+        # plt.grid(True)
+        # plt.tight_layout()
+        # plt.savefig(os.path.join(plot_dir, f"F_vs_exact_t_{self.Tmax:.4f}.png"))
+        # plt.close()
 
         # Plot T(x)
         # numerical_T_vals = np.array([self.T.at(xi) for xi in x_vals])
@@ -386,28 +404,28 @@ class TransportSolver:
         # plt.savefig(os.path.join(plot_dir, f"T_vs_exact_t_{self.Tmax:.4f}.png"))
         # plt.close()
         # Plot invariants 
-        zero_moment_vals = np.array([self.zero_moment_rho.at(xi) for xi in x_vals])
-        plt.figure(figsize=(8, 5))
-        plt.plot(x_vals, zero_moment_vals, linewidth=2)
-        plt.xlabel("x")
-        plt.title(f"zero moment at t = {self.Tmax:.4f}")
-        plt.legend()
-        plt.grid(True)
-        plt.tight_layout()
-        plt.savefig(os.path.join(plot_dir, f"Zero_moment_{self.Tmax:.4f}.png"))
-        plt.close()
+        # zero_moment_vals = np.array([self.zero_moment_rho.at(xi) for xi in x_vals])
+        # plt.figure(figsize=(8, 5))
+        # plt.plot(x_vals, zero_moment_vals, linewidth=2)
+        # plt.xlabel("x")
+        # plt.title(f"zero moment at t = {self.Tmax:.4f}")
+        # plt.legend()
+        # plt.grid(True)
+        # plt.tight_layout()
+        # plt.savefig(os.path.join(plot_dir, f"Zero_moment_{self.Tmax:.4f}.png"))
+        # plt.close()
 
-        # Plot invariants 
-        first_moment_vals = np.array([self.first_moment_rho.at(xi) for xi in x_vals])
-        plt.figure(figsize=(8, 5))
-        plt.plot(x_vals, first_moment_vals, linewidth=2)
-        plt.xlabel("x")
-        plt.title(f"first moment at t = {self.Tmax:.4f}")
-        plt.legend()
-        plt.grid(True)
-        plt.tight_layout()
-        plt.savefig(os.path.join(plot_dir, f"First_moment_{self.Tmax:.4f}.png"))
-        plt.close()
+        # # Plot invariants 
+        # first_moment_vals = np.array([self.first_moment_rho.at(xi) for xi in x_vals])
+        # plt.figure(figsize=(8, 5))
+        # plt.plot(x_vals, first_moment_vals, linewidth=2)
+        # plt.xlabel("x")
+        # plt.title(f"first moment at t = {self.Tmax:.4f}")
+        # plt.legend()
+        # plt.grid(True)
+        # plt.tight_layout()
+        # plt.savefig(os.path.join(plot_dir, f"First_moment_{self.Tmax:.4f}.png"))
+        # plt.close()
 
         #Plot test 
 
@@ -428,15 +446,15 @@ class TransportSolver:
         
         # #Plot test 
 
-        gradF_values  =np.array([self.grad_Er.at(xi) for xi in x_vals])
-        #Exact_values =np.array([ 1.0/3.0 for xi in x_vals])
-        plt.figure(figsize=(8, 5))
-        plt.plot(x_vals, gradF_values,  label="DG Grad", linewidth=2)
-        #plt.plot(x_vals, Exact_values,  label="DG Eddington", linewidth=2)
-        plt.xlabel("x")
-        plt.title(f"Grad F at t = {self.Tmax:.4f}")
-        plt.legend()
-        plt.grid(True)
-        plt.tight_layout()
-        plt.savefig(os.path.join(plot_dir, f"Grad_at_t_{self.Tmax:.4f}.png"))
-        plt.close()
+        # gradF_values  =np.array([self.grad_Er.at(xi) for xi in x_vals])
+        # #Exact_values =np.array([ 1.0/3.0 for xi in x_vals])
+        # plt.figure(figsize=(8, 5))
+        # plt.plot(x_vals, gradF_values,  label="DG Grad", linewidth=2)
+        # #plt.plot(x_vals, Exact_values,  label="DG Eddington", linewidth=2)
+        # plt.xlabel("x")
+        # plt.title(f"Grad F at t = {self.Tmax:.4f}")
+        # plt.legend()
+        # plt.grid(True)
+        # plt.tight_layout()
+        # plt.savefig(os.path.join(plot_dir, f"Grad_at_t_{self.Tmax:.4f}.png"))
+        # plt.close()

@@ -39,11 +39,12 @@ def initial_F(x):
     
 
 def exact_rho(x, mu, t):
-    if t == 0.0:
-         val_rho = 0.5
-    else:
-         val_rho=(exact_I(x, mu,t)- 1.5*mu*exact_F(x,t))/exact_Er(x,t)
-    return val_rho
+    return exact_I(x, mu, t)
+#     if t == 0.0:
+#          val_rho = 0.5
+#     else:
+#          val_rho=(exact_I(x, mu,t)- 1.5*mu*exact_F(x,t))/exact_Er(x,t)
+#     return val_rho
 
 def initial_rho(x, mu):
     return exact_rho(x, mu, 0.0)
@@ -53,11 +54,11 @@ def initial_T(x):
 if __name__ == "__main__":
   
 
-    mesh_params = {"left": 0.0, "right": 2.0*pi, "Nx":100}
-    fem_params = {"degree": 1, "variant": "GLL"}
+    mesh_params = {"left": 0.0, "right": 2.0*pi, "Nx":20}
+    fem_params = {"degree": 2, "variant": "GLL"}
     h = (mesh_params["right"] - mesh_params["left"])/ mesh_params["Nx"]
     quad_params = {"N": 10}
-    time_params = {"Tmax": 0.0001, "CFL":0.01/(2.0*(fem_params["degree"]+1)+1) } 
+    time_params = {"Tmax": 0.01, "CFL":0.01/(2.0*(fem_params["degree"]+1)+1) } 
     problem_params = {"epsilon": 1.0}
 
     #print(f"Delta t: {delta_t:.12f}")
