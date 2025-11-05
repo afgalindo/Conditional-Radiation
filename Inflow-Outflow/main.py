@@ -12,31 +12,29 @@ from TransportSolver import TransportSolver
 # rho information.
 def exact_I(x, mu, t):
     return 1.0 + 0.2*sin(x - mu * t)
-
+    #return 1+(x-mu*t)**2
 def initial_I(x, mu):
     return exact_I(x, mu, 0.0)
 # Er information.
 def exact_Er(x, t):
-    return x-t
-    #return cos(x+t)
-    # if t == 0.0:
-    #     valEr=2.0+0.4*sin(x)
-    # else:
-    #     valEr=2.0+0.4*sin(x)*sin(t)/t
-    # return valEr
+    #return 2.0+2.0*x**2+2.0*t**2/3.0
+    if t == 0.0:
+        valEr=2.0+0.4*sin(x)
+    else:
+        valEr=2.0+0.4*sin(x)*sin(t)/t
+    return valEr
 
 
 def initial_Er(x):
     return exact_Er(x, 0.0) #for sigma =0. test
 
 def exact_F(x,t):
-    return x+t
-    # if t == 0.0:
-    #      valF = 0.0
-    # else:
-    #      valF = 0.4*cos(x)*(t*cos(t)-sin(t))/t**2
-    # return valF
-
+    if t == 0.0:
+         valF = 0.0
+    else:
+         valF = 0.4*cos(x)*(t*cos(t)-sin(t))/t**2
+    return valF
+    #return -4.0*x*t/3.0 
 def initial_F(x):
     return exact_F(x, 0.0) #for sigma =0. test
     
@@ -56,11 +54,11 @@ def initial_T(x):
 if __name__ == "__main__":
   
 
-    mesh_params = {"left": 0.0, "right": 2.0*pi, "Nx":100}
-    fem_params = {"degree": 1, "variant": "GLL"}
+    mesh_params = {"left": 0.0, "right": 2.0*pi, "Nx": 100}
+    fem_params = {"degree": 2, "variant": "GLL"}
     h = (mesh_params["right"] - mesh_params["left"])/ mesh_params["Nx"]
     quad_params = {"N": 10}
-    time_params = {"Tmax": 0.001, "CFL":0.01/(2.0*(fem_params["degree"]+1)+1) } 
+    time_params = {"Tmax": 0.01, "CFL":0.1/(2.0*(fem_params["degree"]+1)+1) } 
     problem_params = {"epsilon": 1.0}
 
     #print(f"Delta t: {delta_t:.12f}")
