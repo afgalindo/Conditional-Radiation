@@ -52,9 +52,10 @@ class TransportSolver:
         #self.W                         = VectorFunctionSpace(self.mesh, "CG", 1, dim=2)
 
         self.mu_vals, self.w_vals      = np.polynomial.legendre.leggauss(self.N)
-        self.pos_mu_idx               = [i for i in range(self.N) if (self.mu_vals[i] >= 0.0)]
-        self.neg_mu_idx               = [i for i in range(self.N) if self.mu_vals[i] < 0.0]                     
+        self.pos_mu_idx                = [i for i in range(self.N) if (self.mu_vals[i] >= 0.0)]
+        self.neg_mu_idx                = [i for i in range(self.N) if self.mu_vals[i] < 0.0]                     
         self.mu                        = [Constant(mui) for mui in self.mu_vals]
+        #self.su                        = [Constant(np.sign(mui)) for mui in self.mu_vals]
         self.w                         = [Constant(wi) for wi in self.w_vals]
         self.eps_inv                   = Constant(1.0 / self.epsilon)
 
@@ -72,6 +73,7 @@ class TransportSolver:
         self.dLrho     = [Function(self.V) for _ in range(self.N)]
         self.phi       = [TestFunction(self.V) for _ in range(self.N)]
         self.mu_n      = [0.5 * (dot(self.mu[i], self.n) + abs(dot(self.mu[i], self.n))) for i in range(self.N)]
+        #self.su_n      = [0.5 * (dot(self.su[i], self.n) + abs(dot(self.su[i], self.n))) for i in range(self.N)]   
         #Eddington factor is the closure of the system
         self.Edd       = Function(self.V)
         self.wave_speed = conditional(self.Edd('+')>self.Edd('-'),sqrt(self.Edd('+')),sqrt(self.Edd('-'))) # maximum wave speed for the (Er,F) system
@@ -92,7 +94,7 @@ class TransportSolver:
         self.grad_Er = Function(self.V)  # Gradient of Er
         self.grad_F  = Function(self.V)  # Gradient of F
         self.grad_Edd = Function(self.V)  # Gradient of Eddington factor
-                ########################
+        ########################
         # Boundary conditions #
         # placehlder #
         ########################
@@ -151,7 +153,7 @@ class TransportSolver:
         
         for i in range(self.N):
             if (self.mu_vals[i]<0.0):
-                inflow_eddington += self.mu_vals[i]*self.mu_vals[i]*self.rho[i].at(self.left) * self.w_vals[i]
+                inflow_eddington += self.mu_vals[i]*self.mu_vals[i]*self.rho[i](self.left) * self.w_vals[i]
             else:
                 inflow_eddington += self.mu_vals[i]*self.mu_vals[i]*self.exact_rho(self.left, self.mu_vals[i],t)*self.w_vals[i]
         inflow_eddington = Constant(inflow_eddington)
@@ -166,7 +168,7 @@ class TransportSolver:
         
         for i in range(self.N):
             if (self.mu_vals[i]>0.0):
-                outflow_eddington += self.mu_vals[i]*self.mu_vals[i]*self.rho[i].at(self.right) * self.w_vals[i]
+                outflow_eddington += self.mu_vals[i]*self.mu_vals[i]*self.rho[i](self.right) * self.w_vals[i]
             else:
                 outflow_eddington += self.mu_vals[i]*self.mu_vals[i]*self.exact_rho(self.right, self.mu_vals[i],t)*self.w_vals[i]
         outflow_eddington = Constant(outflow_eddington)
@@ -180,15 +182,52 @@ class TransportSolver:
         grad_f = Function(self.V)
         partial_f_trial = TrialFunction(self.V)
         phi = TestFunction(self.V)
+        f_in = Constant(f_in)
 
-        RHS_grad = ((phi("+") - phi("-")) *(self.un("+") * f("+") - self.un("-") * f("-"))) * dS \
-            - (f * grad(phi)[0]) * dx \
-                - (f_in * phi) * ds(1) \
-                    + (f * phi) * ds(2)  
+        RHS_grad = ((phi("+") - phi("-")) *(self.un("+") * f("+") - self.un("-") * f("-"))) * dS - (f * grad(phi)[0]) * dx + (f * phi) * ds(2) - (f_in * phi) * ds(1) 
         L_grad = LinearVariationalProblem(phi * partial_f_trial * dx, RHS_grad, grad_f)
         grad_f_solver = LinearVariationalSolver(L_grad)
         grad_f_solver.solve()
         return grad_f
+    ####################################################################
+    def compute_gradient_rho(self, rho_, mu_, rho_bv):
+        grad_rho       = Function(self.V)
+        grad_rho_trial = TrialFunction(self.V)
+        phi            = TestFunction(self.V)
+        rho_bv         = Constant(rho_bv)
+        sign_mu        = Constant(np.sign(mu_))
+        sn             = 0.5 * (dot(sign_mu, self.n) + abs(dot(sign_mu, self.n)))  
+
+        # Volume term 
+        RHS_grad = - (rho_ * grad(phi)[0]) * dx
+        # Interior surface term
+        RHS_grad += sign_mu*((phi("+") - phi("-")) *(sn("+") * rho_("+") - sn("-") * rho_("-"))) * dS
+        # Boundary terms
+        if (mu_ >= 0.0): 
+            # Inflow boundary
+            RHS_grad += rho_*phi*ds(2) - rho_bv*phi*ds(1)
+        else:
+            # Outflow boundary
+            RHS_grad += rho_bv*phi*ds(2) - rho_*phi*ds(1)
+        
+        L_grad = LinearVariationalProblem(phi * grad_rho_trial * dx, RHS_grad, grad_rho)
+        grad_rho_solver = LinearVariationalSolver(L_grad)
+        grad_rho_solver.solve()
+
+        return grad_rho
+
+    #####################################################################  
+    def compute_grad_Eddington(self, rho_):
+        eddington_grad = Function(self.V).assign(0.0)
+        for i in range(self.N):     
+            boundary_value = 0.0
+            if (self.mu_vals[i]>= 0.0):
+                boundary_value = self.rho_in[i]
+            else: 
+                boundary_value = self.rho_out[i]
+
+            eddington_grad += self.mu[i]*self.mu[i]*self.compute_gradient_rho(rho_[i], self.mu_vals[i], boundary_value) * self.w[i]
+        return eddington_grad
     #####################################################################
     def Initialize_Projection_Matrix(self):
         #Computes the projection matrix to the kernel of a matrix. To be used to enforce conservation.
@@ -234,8 +273,10 @@ class TransportSolver:
             self.RHS_rho[i] += -self.mu[i]*self.rho_out[i]*self.phi[i]*ds(2) + self.mu[i]*self.rho[i]*self.phi[i]*ds(1)
         # Source terms 
         for i in range(self.N):
-            self.RHS_rho[i] += (self.rho[i]*(self.grad_F-self.mu[i]*self.grad_Er)/self.Er)* self.phi[i] * dx
-            self.RHS_rho[i] += 1.5*self.mu[i]*(self.grad_Edd+self.Edd*self.grad_Er/self.Er-self.mu[i]*self.grad_F/self.Er)* self.phi[i] * dx
+            q1 = self.compute_discrete_gradient(self.F-self.mu[i]*self.Er,self.F_in - self.mu[i]*self.E_in)
+            q2 = self.compute_discrete_gradient(self.Edd*self.Er-self.mu[i]*self.F, self.Edd_in*self.E_in - self.mu[i]*self.F_in)
+            self.RHS_rho[i] += (1/self.Er)*(self.rho[i]*q1+1.5*self.mu[i]*q2)*self.phi[i]*dx
+ 
             
         # Scale right hand side by 1/epsilon
         self.RHS_rho = [self.eps_inv * self.RHS_rho[i] for i in range(self.N)] 
@@ -257,7 +298,7 @@ class TransportSolver:
         # Volume terms
         self.RHS_F = self.Edd*self.Er*grad(self.theta)[0]*dx
         # Interior surface terms of the Right Hand Side for F
-        self.RHS_F-= 0.5*((self.Edd('+')*self.Er('+')+self.Edd('-')*self.Er('-'))-self.wave_speed*(self.F('+')*self.n('+')+self.F('-')*self.n('-')))*(self.theta('+')*self.n('+')+self.theta('-')*self.n('-'))*dS
+        self.RHS_F-= 0.5*((self.Edd('+')*self.Er('+')+self.Edd('-')*self.Er('-'))-0.5*self.wave_speed*(self.F('+')*self.n('+')+self.F('-')*self.n('-')))*(self.theta('+')*self.n('+')+self.theta('-')*self.n('-'))*dS
         # Boundary terms of the Right Hand Side for F
         self.RHS_F+= (0.5*(self.Edd_in*self.E_in+self.Edd*self.Er-(self.F-self.F_in)*self.wave_speed_in))*self.theta*ds(1)-(0.5*(self.Edd*self.Er+self.Edd_out*self.E_out-(self.F_out-self.F)*self.wave_speed_out))*self.theta*ds(2)
         # Add manufactyured source if needed
@@ -295,21 +336,25 @@ class TransportSolver:
             self.rho_out[i].assign(self.exact_rho(self.right,self.mu_vals[i],t))   
         #############################################################
         self.Edd.assign(self.compute_eddington_factor(self.rho))
-        self.grad_Er.assign(self.compute_discrete_gradient(self.Er,self.E_in))
-        self.grad_F.assign(self.compute_discrete_gradient(self.F,self.F_in))
-        self.grad_Edd.assign(self.compute_discrete_gradient(self.Edd,self.Edd_in))
+        #self.grad_Er.assign(self.compute_discrete_gradient(self.Er,self.E_in))
+        #self.grad_F.assign(self.compute_discrete_gradient(self.F,self.F_in))
+        #self.grad_Edd.assign(self.compute_discrete_gradient(self.Edd,self.Edd_in))
+        #self.grad_Edd.assign(self.compute_grad_Eddington(self.rho))
     ###################################################################
     def run(self):
         t = 0
         count = 0
         verbosefreq = 10
         print_ = PETSc.Sys.Print
-        self.setup_variational_problem_Er_F()
+        #self.setup_variational_problem_rho()
+        #self.setup_variational_problem_Er_F()
+        #self.update_RHS(t)
 
         rk= 1 # 1 for Forward Euler, 2 for RK2
         ################################################################################
         # Forward Euler time stepping
-        
+        print("time step")
+        print(self.dt)
         if (rk == 1):
             ################################################################################
             while t < self.Tmax:
@@ -318,6 +363,7 @@ class TransportSolver:
 
                 if t + self.dt > self.Tmax:
                     self.dtc.assign(self.Tmax - t)
+                print("pollo")
                 print(self.dtc)
                 # 1) Update BC and rebuild variational problems *before* solving
                 self.update_RHS(t)
@@ -402,10 +448,11 @@ class TransportSolver:
                 t += float(self.dtc)
                 count += 1     
 
-    def plot(self, num_plot_points=100):
+    def plot(self, num_plot_points=10000):
         """
         Plot numerical and exact solutions for ρ(x, μ), Er(x), and F(x).
         """
+        self.update_RHS(self.Tmax)  # Ensure boundary conditions are updated for final time
         # Create directory "Plots" if it doesn't exist
         plot_dir = "Plots"
         os.makedirs(plot_dir, exist_ok=True)
@@ -562,5 +609,108 @@ class TransportSolver:
         plt.tight_layout()
         plt.savefig(os.path.join(plot_dir, f"Eddington_t_{self.Tmax:.4f}.png"))
         plt.close()
+        #Plot Eddington(x)
+        plt.figure(figsize=(8, 5))
+        fplt.plot(self.Edd, label="DG $Edd$", linewidth=2, color='blue')
+        plt.xlabel("x")
+        plt.ylabel(r"$Edd(x)$")
+        plt.title(f"$Edd$ at t = {self.Tmax:.4f}")
+        plt.legend()
+        plt.grid(True)
+        plt.tight_layout()
+        plt.savefig(os.path.join(plot_dir, f"Eddington_t_{self.Tmax:.4f}.png"))
+        plt.close()
+        #Plot source1(x, mu) for each mu value
+        # i in range(self.N):
+        source_1 = Function(self.V).interpolate(self.grad_Edd)
+        plt.figure(figsize=(8, 5))
+        fplt.plot(source_1, label=f"DG (μ = {self.mu_vals[i]:.3f})", linewidth=2)
+        plt.xlabel("x") 
+        plt.ylabel(r"$s_1$")
+        plt.title(rf"$\mu = {self.mu_vals[i]:.3f}$, t = {self.Tmax:.4f}")
+        plt.legend()
+        plt.grid(True)
+        plt.tight_layout()
+        plt.savefig(os.path.join(plot_dir, f"source_1_t_{self.Tmax:.4f}.png"))
+        plt.close()
 
+                #Plot source2(x, mu) for each mu value
+        source_2 = Function(self.V).interpolate(self.grad_Er)
+#        source_2 = Function(self.V).interpolate(self.mu[self.N-1]*(1.5*self.Edd-self.rho[self.N-1])*self.grad_Er/self.Er)
+        fplt.plot(source_2, label=f"DG (μ = {self.mu_vals[i]:.3f})", linewidth=2)
+        plt.xlabel("x") 
+        plt.ylabel(r"$s_2$")
+        plt.title(rf"$\mu = {self.mu_vals[i]:.3f}$, t = {self.Tmax:.4f}")
+        plt.legend()
+        plt.grid(True)
+        plt.tight_layout()
+        plt.savefig(os.path.join(plot_dir, f"source_2_t_{self.Tmax:.4f}.png"))
+        plt.close()
+                #Plot source3(x, mu) for each mu value
+        #source_3 = Function(self.V).interpolate((self.rho[self.N-1]-1.5*self.mu[self.N-1]**2)*self.grad_F/self.Er)            
+        fplt.plot(self.grad_F, label=f"DG (μ = {self.mu_vals[i]:.3f})", linewidth=2)
+        plt.xlabel("x") 
+        plt.ylabel(r"$s_3$")
+        plt.title(rf"$\mu = {self.mu_vals[self.N-1]:.3f}$, t = {self.Tmax:.4f}")
+        plt.legend()
+        plt.grid(True)
+        plt.tight_layout()
+        plt.savefig(os.path.join(plot_dir, f"source_3_t_{self.Tmax:.4f}.png"))
+        plt.close()
+
+        # Pollo term
+        #pollo=Function(self.V).interpolate((self.rho[self.N-1]-1.5*self.mu[self.N-1]**2))
+        pollo=Function(self.V).interpolate(self.rho[self.N-1])
+        fplt.plot(pollo, label=f"DG (μ = {self.mu_vals[i]:.3f})", linewidth=2)
+        plt.xlabel("x") 
+        plt.ylabel(r"$s_3$")
+        plt.title(rf"$\mu = {self.mu_vals[self.N-1]:.3f}$, t = {self.Tmax:.4f}")
+        plt.legend()
+        plt.grid(True)
+        plt.tight_layout()
+        plt.savefig(os.path.join(plot_dir, f"rho_at_t_{self.Tmax:.4f}.png"))
+        plt.close()
+        #total source
+        source_1 = Function(self.V).interpolate(1.5*self.mu[self.N-1]*self.grad_Edd)
+        source_2 = Function(self.V).interpolate(self.mu[self.N-1]*(1.5*self.Edd-self.rho[self.N-1])*self.grad_Er/self.Er)
+        source_3 = Function(self.V).interpolate((self.rho[self.N-1]-1.5*self.mu[self.N-1]**2)*self.grad_F/self.Er)
+                                                            
+        total_source = Function(self.V).interpolate(source_1 + source_2+source_3)  
+        plt.figure(figsize=(8, 5))
+        fplt.plot(total_source, label=f"DG (μ = {self.mu_vals[self.N-1]:.3f})", linewidth=2)
+        plt.xlabel("x") 
+        plt.ylabel(r"$total_source$")
+        plt.title(rf"$\mu = {self.mu_vals[self.N-1]:.3f}$, t = {self.Tmax:.4f}")
+        plt.legend()
+        plt.grid(True)
+        plt.tight_layout()
+        plt.savefig(os.path.join(plot_dir, f"total_source_t_{self.Tmax:.4f}.png"))
+        plt.close()
         print(f"Plots saved to {plot_dir}/")
+
+        # source_1 = Function(self.V).interpolate(1.5*self.mu[self.N-1]*self.grad_Edd)
+        # source_2 = Function(self.V).interpolate(self.mu[self.N-1]*(1.5*self.Edd-self.rho[self.N-1])*self.grad_Er/self.Er)
+        # source_3 = Function(self.V).interpolate((self.rho[self.N-1]-1.5*self.mu[self.N-1]**2)*self.grad_F/self.Er)
+        # #source_1 = Function(self.V).interpolate(0.5*(self.Er-self.F/sqrt(self.Edd)))
+        # #source_2 = Function(self.V).interpolate(0.5*(self.Er+self.F/sqrt(self.Edd)))
+        # #source_1 = Function(self.V).interpolate(self.compute_discrete_gradient(0.5*(self.Er-self.F/sqrt(self.Edd)),0.5*(self.E_in - self.F_in/sqrt(self.Edd_in))))
+        # #source_2 = Function(self.V).interpolate(self.compute_discrete_gradient(0.5*(self.Er+self.F/sqrt(self.Edd)),0.5*(self.E_in + self.F_in/sqrt(self.Edd_in))))
+        # #source_3 = Function(self.V).interpolate((source_2-source_1)*sqrt(self.Edd))  
+        # source_1_data = assemble(interpolate(source_1,P0DG))
+        # source_2_data = assemble(interpolate(source_2,P0DG))
+        # source_3_data = assemble(interpolate(source_3,P0DG))
+        # total_source_data = assemble(interpolate((source_1 + source_2+source_3),P0DG))
+        
+        # plt.figure(figsize=(8, 5))
+        # plt.plot(x_vals, source_1_data.dat.data_ro, label=f"source_1 (μ = {self.mu_vals[self.N-1]:.3f})", linewidth=2)
+        # plt.plot(x_vals, source_2_data.dat.data_ro, label=f"source_2 (μ = {self.mu_vals[self.N-1]:.3f})", linewidth=2)
+        # plt.plot(x_vals, source_3_data.dat.data_ro, label=f"source_3 (μ = {self.mu_vals[self.N-1]:.3f})", linewidth=2)  
+        # plt.plot(x_vals, total_source_data.dat.data_ro, label=f"total_source (μ = {self.mu_vals[self.N-1]:.3f})", linewidth=2)
+        # plt.xlabel("x") 
+        # plt.ylabel(r"$\rho(x, \mu)$")
+        # plt.title(rf"$\mu = {self.mu_vals[self.N-1]:.3f}$, t = {self.Tmax:.4f}")
+        # plt.legend()
+        # plt.grid(True)
+        # plt.tight_layout()
+        # plt.savefig(os.path.join(plot_dir, f"source_study_mu_{self.N-1}_t_{self.Tmax:.4f}.png"))
+        # plt.close()
