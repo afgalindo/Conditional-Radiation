@@ -168,21 +168,17 @@ class TransportSolver:
         """ Set up the variational problem for the transport equation.
         """
         self.RHS_rho = [self.eps_inv * ((self.mu[i] * self.rho[i] * grad(self.phi[i])[0]+ self.rho[i]/self.Er * (self.grad_F - self.mu[i]*self.grad_Er) * self.phi[i]+ 1.5*self.mu[i] * ( self.grad_Edd+ self.Edd*self.grad_Er/self.Er- self.mu[i]*self.grad_F/self.Er ) * self.phi[i]+self.sigma/self.Er*(self.T**4)*(0.5-self.rho[i])*self.phi[i])*dx- ( (self.phi[i]("+") - self.phi[i]("-"))* ( self.mu_n[i]("+")*self.rho[i]("+") - self.mu_n[i]("-")*self.rho[i]("-") )) * dS) for i in range(self.N)]
-
         self.L_rho = [LinearVariationalProblem(self.phi[i] * self.rho_trial[i] * dx,self.RHS_rho[i], self.dLrho[i]) for i in range(self.N)]
         self.rho_solver = [LinearVariationalSolver(self.L_rho[i]) for i in range(self.N)]
     ################################################################
     def setup_variational_problem_Er_F(self):
-        # set up for Er and F
-        self.RHS_Er = self.eps_inv*(self.F*grad(self.tau)[0]*dx+((0.5*(self.F('+')+self.F('-'))-0.5*self.wave_speed*(self.Er('+')*self.n('+')+self.Er('-')*self.n('-')))*(self.tau('+')*self.n('+')+self.tau('-')*self.n('-')))*dS)+(self.eps_inv**2*self.sigma*(self.T**4-self.Er)*self.tau)*dx
+        # For Er
+        self.RHS_Er = self.eps_inv*(self.F*grad(self.tau)[0]*dx+(avg(self.F)-0.5*self.wave_speed*jump(self.Er,self.n))*jump(self.tau,self.n)*dS)+(self.eps_inv**2*self.sigma*(self.T**4-self.Er)*self.tau)*dx
         self.L_Er = LinearVariationalProblem(self.tau*self.Er_trial*dx, self.RHS_Er, self.dLEr)
-
-        # Right Hand Side and Linear Variational Problem for F
-        
-        self.RHS_F = self.eps_inv*((self.Edd*self.Er*grad(self.theta)[0]*dx+((0.5*(self.Edd('+')*self.Er('+')+self.Edd('-')*self.Er('-'))-0.5*self.wave_speed*(self.F('+')*self.n('+')+self.F('-')*self.n('-')))*(self.theta('+')*self.n('+')+self.theta('-')*self.n('-')))*dS))-(self.eps_inv**2*self.sigma*self.F*self.theta)*dx
-        
+        # For F
+        self.RHS_F = self.eps_inv*(self.Edd*self.Er*grad(self.theta)[0]*dx+(avg(self.Edd*self.Er)-0.5*self.wave_speed*jump(self.F,self.n))*jump(self.theta,self.n)*dS)-(self.eps_inv**2*self.sigma*self.F*self.theta)*dx
         self.L_F = LinearVariationalProblem(self.theta*self.F_trial*dx, self.RHS_F, self.dLF)
-        
+        ###################################################
         self.Er_solver = LinearVariationalSolver(self.L_Er)
         self.F_solver  = LinearVariationalSolver(self.L_F)
     ################################################################
