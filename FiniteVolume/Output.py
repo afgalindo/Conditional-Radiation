@@ -23,50 +23,75 @@ class Output:
         self.z_face_int    = self.mesh.z_face[self.idz_int_faces] # Interior face values of the mesh. Used to plot Fa
 
     def plot_data(self, filename="simulation_results.png", folder="Plots"):
-        # Create the directory if it doesn't exist
         if not os.path.exists(folder):
             os.makedirs(folder)
-            print(f"Directory '{folder}' created.")
 
-        # Extract data
-        exact_Er_data   = self.exact_Er(self.z_cell_int, self.Final_Time)
-        exact_F_data    = self.exact_F(self.z_face_int, self.Final_Time)
-        approx_Er_data  = self.Er[self.mesh.idz_int_cell]
-        approx_F_data   = self.F[self.mesh.idz_int_faces]
+        # Extract interior data (excluding ghost cells)
+        approx_Er_data = self.Er[self.mesh.idz_int_cell]
+        approx_F_data  = self.F[self.mesh.idz_int_faces]
+        approx_T_data  = self.T[self.mesh.idz_int_cell]  # Fixed: Reference T, not Er
 
-        plt.figure(figsize=(12, 5))
+        # Increase figure width for three subplots
+        plt.figure(figsize=(18, 5))
 
-        # Energy Density Plot
-        plt.subplot(1, 2, 1)
-        plt.plot(self.z_cell_int, exact_Er_data, 'b-', label='Exact $E_r$')
-        plt.plot(self.z_cell_int, approx_Er_data, 'r--', label='Approx $E_r$')
-        plt.title(f'Energy Density ($E_r$)')
+        # 1. Energy Density Plot
+        plt.subplot(1, 3, 1)
+        plt.plot(self.z_cell_int, approx_Er_data, 'r-', label='Approx $E_r$')
+        plt.title('Energy Density ($E_r$)')
         plt.xlabel('z')
         plt.ylabel('$E_r$')
-        plt.legend()
         plt.grid(True)
+        plt.legend()
 
-        # Flux Plot
-        plt.subplot(1, 2, 2)
-        plt.plot(self.z_face_int, exact_F_data, 'b-', label='Exact $F$')
-        plt.plot(self.z_face_int, approx_F_data, 'r--', label='Approx $F$')
-        plt.title(f'Flux ($F$)')
+        # 2. Flux Plot
+        plt.subplot(1, 3, 2)
+        plt.plot(self.z_face_int, approx_F_data, 'g-', label='Approx $F$')
+        plt.title('Flux ($F$)')
         plt.xlabel('z')
         plt.ylabel('$F$')
-        plt.legend()
         plt.grid(True)
+        plt.legend()
+
+        # 3. Temperature Plot
+        plt.subplot(1, 3, 3)
+        plt.plot(self.z_cell_int, approx_T_data, 'b-', label='Approx $T$')
+        plt.title('Temperature ($T$)')
+        plt.xlabel('z')
+        plt.ylabel('$T$')
+        plt.grid(True)
+        plt.legend()
 
         plt.tight_layout()
-
-        # Construct the full save path
         save_path = os.path.join(folder, filename)
-        
-        # Save the figure
         plt.savefig(save_path, dpi=300)
-        print(f"Plot successfully saved to: {save_path}")
-        
+        print(f"Plot saved to: {save_path}")
         plt.show()
     
+    def plot_temperature(self, filename="temperature_profile.png", folder="Plots"):
+        """Generates a standalone plot of the material temperature."""
+        if not os.path.exists(folder):
+            os.makedirs(folder)
+
+        # Extract interior temperature data
+        approx_T_data = self.T[self.mesh.idz_int_cell]
+
+        plt.figure(figsize=(8, 6))
+        plt.plot(self.z_cell_int, approx_T_data, 'b-', linewidth=2, label='Approx $T$')
+        
+        plt.title(f'Material Temperature Profile at $t = {self.Final_Time}$')
+        plt.xlabel('Position ($z$)')
+        plt.ylabel('Temperature ($T$)')
+      #  plt.grid(True, which='both', linestyle='--', alpha=0.7)
+        plt.legend()
+        
+        # Ensure the y-axis shows the full range from background to incoming
+        plt.ylim(bottom=0) 
+
+        save_path = os.path.join(folder, filename)
+        plt.savefig(save_path, dpi=300)
+        print(f"Temperature plot saved to: {save_path}")
+        plt.show()
+
     def temperature_plot_test(self, filename="temperature_plot.png", folder="Plots", data_folder="Data"):
         # Create the directory if it doesn't exist
         if not os.path.exists(folder):

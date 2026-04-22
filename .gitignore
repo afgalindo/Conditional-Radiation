@@ -3,7 +3,7 @@
 *.DS_Store
 *.txt
 *.png
-
+*.dat
 ## Ignore the following files:
 
 __pycache__/
