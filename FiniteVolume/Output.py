@@ -8,15 +8,20 @@ from matplotlib import pyplot as plt
 # with the exact solutions. Plotting functionality it 
 # is also included in this class.
 class Output:
-    def __init__(self, kinetic ,exact_Er, exact_F):
+    def __init__(self, kinetic, exact_rho ,exact_Er, exact_F):
         self.kinetic       = kinetic
         self.Final_Time    = kinetic.Final_Time
-        self.exact_Er      = exact_Er   # Exact solution for the energy density.
-        self.exact_F       = exact_F    # Exact solution fo the flux.
-        self.Er            = kinetic.Er # Energy density at the cell centers.
-        self.F             = kinetic.F  # Flux at the faces of the cells.
-        self.T             = kinetic.T  # Temperature at the cell centers.
-        self.mesh          = kinetic.mesh
+        self.epsilon       = kinetic.epsilon
+        self.exact_rho     = exact_rho
+        self.exact_Er      = exact_Er    # Exact solution for the energy density.
+        self.exact_F       = exact_F     # Exact solution fo the flux.
+        self.rho           = kinetic.rho # Conditional distribution.
+        self.Er            = kinetic.Er  # Energy density at the cell centers.
+        self.F             = kinetic.F   # Flux at the faces of the cells.
+        self.T             = kinetic.T   # Temperature at the cell centers.
+        self.quadrature    = kinetic.quadrature  # quadrature class
+        self.mu            = self.quadrature.mu
+        self.mesh          = kinetic.mesh  # Mesh class
         self.idz_int_cell  = self.mesh.idz_int_cell
         self.idz_int_faces = self.mesh.idz_int_faces
         self.z_cell_int    = self.mesh.z_cell[self.idz_int_cell] # Interior cell values of the mesh. Used to plot Er
@@ -141,4 +146,62 @@ class Output:
         plt.savefig(save_path, dpi=300)
         print(f"Comparison plot successfully saved to: {save_path}")
         
+        plt.show()
+
+    def plot_rho_all_mu(self, filename="rho_distribution.png", folder="Plots"):
+        """Plots all mu ordinates on a single plot to see the spread."""
+        if not os.path.exists(folder):
+            os.makedirs(folder)
+
+        plt.figure(figsize=(10, 6))
+        
+        # Iterate through each quadrature point mu_m
+        for m in range(len(self.mu)):
+            # Extract interior rho for this specific mu
+            rho_m       = self.rho[m, self.idz_int_cell]
+            rho_m_ext   = self.exact_rho(self.z_cell_int,self.mu[m]/self.epsilon, self.Final_Time)
+            label = f"$\mu = {self.mu[m]:.4f}$"
+            plt.plot(self.z_cell_int, rho_m_ext, label= "exact")
+            plt.plot(self.z_cell_int, rho_m, "--",label=label)
+
+        plt.title(f'Conditional Distribution $\\rho(z, \mu)$ at $t = {self.Final_Time:.4f}$')
+        plt.xlabel('Position ($z$)')
+        plt.ylabel('$\\rho$')
+        plt.grid(True, linestyle=':', alpha=0.6)
+        
+        # Place legend outside if there are many mu values
+        plt.legend(loc='center left', bbox_to_anchor=(1, 0.5), fontsize='small', ncol=1)
+        
+        plt.tight_layout()
+        save_path = os.path.join(folder, filename)
+        plt.savefig(save_path, dpi=300)
+        print(f"Rho plot saved to: {save_path}")
+        plt.show()
+
+    def plot_rho_subplots(self, filename="rho_subplots.png", folder="Plots"):
+        """Plots each mu in its own subplot for clearer individual viewing."""
+        n_mu = len(self.mu)
+        cols = 3
+        rows = (n_mu + cols - 1) // cols
+
+        plt.figure(figsize=(15, 4 * rows))
+        
+        for m in range(n_mu):
+            plt.subplot(rows, cols, m + 1)
+            rho_m_ext   = self.exact_rho(self.z_cell_int,self.mu[m]/self.epsilon, self.Final_Time)
+            plt.plot(self.z_cell_int, rho_m_ext, label= "exact")
+            plt.plot(self.z_cell_int, self.rho[m, self.idz_int_cell], color='teal')
+            plt.title(f'$\mu = {self.mu[m]:.4f}$')
+            plt.xlabel('z')
+            plt.ylabel('$\\rho$')
+            plt.grid(True, alpha=0.3)
+
+        plt.suptitle(f'Spatial distribution of $\\rho$ for each $\mu$ at $t = {self.Final_Time:.4f}$', fontsize=16)
+        plt.tight_layout(rect=[0, 0.03, 1, 0.95])
+        
+        if not os.path.exists(folder):
+            os.makedirs(folder)
+            
+        save_path = os.path.join(folder, filename)
+        plt.savefig(save_path)
         plt.show()

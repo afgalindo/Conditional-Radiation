@@ -7,9 +7,10 @@ from TimeIntegration import TimeIntegration
 # Solver for the P1 model radiation transport. 
 # Using Staggered Finite-Volume method for spatial discretization.
 class Kinetic:
-    def __init__(self, mesh, epsilon, Cv, T_incoming, sigma ,initial_Er, initial_F, initial_T, Final_Time):
+    def __init__(self, quadrature, mesh, epsilon, Cv, T_incoming, sigma , initial_rho, initial_Er, initial_F, initial_T, Final_Time):
+        self.quadrature         = quadrature
         self.mesh               = mesh
-        self.staggered_fv       = StaggeredFV(mesh)
+        self.staggered_fv       = StaggeredFV(quadrature, mesh)
         # Physical parameters
         #----------------------
         self.epsilon            = epsilon
@@ -17,22 +18,35 @@ class Kinetic:
         self.T_incoming         = T_incoming
         self.sigma              = sigma
         #----------------------
-        self.time_integration   = TimeIntegration(self.mesh, self.staggered_fv, self.epsilon, self.Cv, self.T_incoming,self.sigma)
-        self.Er, self.F, self.T = self.Initialize_Data(initial_Er, initial_F, initial_T)            
+        self.initial_rho        = initial_rho
+        self.initial_Er         = initial_Er
+        self.initial_F          = initial_F
+        self.initial_T          = initial_T
+        #----------------------
+        self.rho, self.Er, self.F, self.T = self.Initialize_Data(self.initial_rho, self.initial_Er, self.initial_F, self.initial_T)            
+        self.time_integration   = TimeIntegration(self.quadrature,self.mesh, self.staggered_fv, self.epsilon, self.Cv, self.T_incoming,self.sigma)
         self.Final_Time         = Final_Time
         self.current_time       = 0.0 
 
-    def Initialize_Data(self, initial_Er, initial_F, initial_T):
-        Er   = self.staggered_fv.Interpolate_In_Cell(initial_Er) # Interpolate the initial energy at the cell center of the cells.
-        F    = self.staggered_fv.Interpolate_On_Face(initial_F)  # Interpolate the initial flux at the faces of the cells.
-        T    = self.staggered_fv.Interpolate_In_Cell(initial_T)
+    def Initialize_Data(self, rho_0 ,Er_0, F_0, T_0):
+        N_mu = self.quadrature.N_mu
+        mu   = self.quadrature.mu
+        len_x= len(self.mesh.z_cell)
+        rho  = np.zeros((N_mu,len_x)) # Array to store the conditional distribution for each discrete ordinate.
+        for m in range(N_mu):
+            rho_mu = lambda z: rho_0(z, mu[m])
+            rho[m,:]=self.staggered_fv.Interpolate_In_Cell(rho_mu)
+        Er   = self.staggered_fv.Interpolate_In_Cell(Er_0) # Interpolate the initial energy at the cell center of the cells.
+        F    = self.staggered_fv.Interpolate_On_Face(F_0)  # Interpolate the initial flux at the faces of the cells.
+        T    = self.staggered_fv.Interpolate_In_Cell(T_0)
         T[0] = self.T_incoming
-        return Er, F, T
+        return rho, Er, F, T
 
     def solve(self):
         while self.current_time < self.Final_Time:
             dt = self.time_integration.compute_dt(self.current_time, self.Final_Time)
-            self.Er, self.F, self.T = self.time_integration.compute_IMEX(self.Er, self.F, self.T,dt)
+            self.rho = self.time_integration.Semi_Lagrangian_Evol(self.rho,dt)
+            #self.Er, self.F, self.T = self.time_integration.compute_IMEX(self.Er, self.F, self.T,dt)
             print(self.T[1])
             self.current_time += dt
             print(f"Current time: {self.current_time:.4f}")        

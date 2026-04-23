@@ -4,8 +4,9 @@ from Mesh import Mesh
 # This class constructs the functions to handle the staggered finite volume methods.
 # It contains functionality to interpolate a function at the cell center and/or faces of the cells.
 class StaggeredFV:
-    def __init__(self, mesh):
-        self.mesh = mesh 
+    def __init__(self, quadrature, mesh):
+        self.quadrature    = quadrature
+        self.mesh          = mesh 
         self.dz  = self.mesh.dz
         self.idz_cell      = self.mesh.idz_cell
         self.idz_faces     = self.mesh.idz_faces
@@ -36,14 +37,6 @@ class StaggeredFV:
         #source             = (T[c_idz]**4-Er[c_idz]) # Compute the source term at the cell centers.
         residual_Er[c_idz] = -dFdz/epsilon #+ source/epsilon**2 # Compute the residual for the energy Er at the cell centers.
         return residual_Er
-    #--------------------------------------------------------------
-    # def Compute_Residual_T(self, Er, T, epsilon, Cv):
-    #     "Calculates the residual for the Temperature at the cell centers."
-    #     residual_T         = np.zeros_like(T)
-    #     c_idz              = self.idz_int_cell
-    #     source             = (T[c_idz]**4-Er[c_idz]) # Compute the source term at the cell centers.
-    #     residual_T[c_idz]  = -source/Cv/epsilon**2 # Compute the residual for the temperature T
-    #     return residual_T
     #------------------------------------------------------------
     def Compute_Residual_F(self, Er, F, epsilon):
         "Calculates the residual for the flux at the faces of the cells."
@@ -54,37 +47,27 @@ class StaggeredFV:
         residual_F[f_idz]              = -(1.0/3.0)*dEdz/epsilon #+ source/epsilon**2
         return residual_F
     #----------------------------------------------------------------------------
-    def Enforce_Periodic_BC(self,Er,F,T):
+    def Enforce_Periodic_BC_rho(self,rho):
         # Enforce periodic boundary conditions for the energy Er and flux F.
         # This will be used in the time-stepping loop to update the values of Er and F at the boundaries of the domain.
         # The periodic boundary conditions will be enforced by setting the values of Er and F at the ghost cells to be equal to the values at the corresponding interior cells.
         Ng = self.mesh.Ng
-        Er[self.mesh.idz_cell[:Ng]]  =Er[self.mesh.idz_int_cell[-Ng:]]
-        Er[self.mesh.idz_cell[-Ng:]] =Er[self.mesh.idz_int_cell[:Ng]]
-        F[self.mesh.idz_faces[:Ng]]   =F[self.mesh.idz_int_faces[-Ng:]]
-        F[self.mesh.idz_faces[-Ng:]]  =F[self.mesh.idz_int_faces[:Ng]]
-        T[self.mesh.idz_cell[:Ng]]  =T[self.mesh.idz_int_cell[-Ng:]]
-        T[self.mesh.idz_cell[-Ng:]] =T[self.mesh.idz_int_cell[:Ng]]
-
-    # def Enforce_MW_BC(self, Er,F,T_incoming):
-    #     # Markshaw wave Boundary conditions
-    #     # Assuming Ng = 1
-    #     #-----------------------------------------
-    #     # Extract values for boundary
-    #     #-----------------------------------------
-    #     Er_0 = Er[0]
-    #     Er_1 = Er[1]
-    #     F_0  = F[0]
-    #     #-----------------------------------------
-    #     # Left boundary ghost points.
-    #     #------------------------------------------
-    #     F[0]  = 0.5*(T_incoming**4-0.5*(Er_0+Er_1))
-    #     Er[0] = 2.0*T_incoming**4-Er_1-4.0*F_0
-    
-    #     #------------------------------------------
-    #     # Right boundary ghost points
-    #     F[-1] = 0.0
-    #     Er[-1]= Er[-2]
+        rho[:,self.mesh.idz_cell[:Ng]]  = rho[:,self.mesh.idz_int_cell[-Ng:]]
+        rho[:,self.mesh.idz_cell[-Ng:]] = rho[:,self.mesh.idz_int_cell[:Ng]]       
+    #-------------------------------------------------------------------------------
+    # Enforces Periodic_BC
+    def Enforce_Periodic_BC_Er_F_T(self,Er,F,T):
+        # Enforce periodic boundary conditions for the energy Er and flux F.
+        # This will be used in the time-stepping loop to update the values of Er and F at the boundaries of the domain.
+        # The periodic boundary conditions will be enforced by setting the values of Er and F at the ghost cells to be equal to the values at the corresponding interior cells.
+        Ng = self.mesh.Ng
+        Er[self.mesh.idz_cell[:Ng]]     = Er[self.mesh.idz_int_cell[-Ng:]]
+        Er[self.mesh.idz_cell[-Ng:]]    = Er[self.mesh.idz_int_cell[:Ng]]
+        F[self.mesh.idz_faces[:Ng]]     = F[self.mesh.idz_int_faces[-Ng:]]
+        F[self.mesh.idz_faces[-Ng:]]    = F[self.mesh.idz_int_faces[:Ng]]
+        T[self.mesh.idz_cell[:Ng]]      = T[self.mesh.idz_int_cell[-Ng:]]
+        T[self.mesh.idz_cell[-Ng:]]     = T[self.mesh.idz_int_cell[:Ng]]
+    # Enforces Markshaw wave bc
     def Enforce_MW_BC(self, Er, F, T_incoming):
         # 1. Surface source (phi = T^4)
         phi_in = T_incoming**4
@@ -120,8 +103,7 @@ class StaggeredFV:
         equations = lambda vars: self.alg_equations(vars[0], vars[1], Er_n, T_n, sig_Tn, eps, Cv, dt)
     
         # Use the previous time-step values as the initial guess for better convergence
-        #x0 = [Er_n, T_n] 
-        x0  = [1.0,1.0]
+        x0 = [Er_n, T_n] 
         sol = root(equations, x0)
         # sol.x contains the resulting array [Er_new, T_new]
         return sol.x[0], sol.x[1]

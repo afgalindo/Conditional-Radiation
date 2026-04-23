@@ -1,12 +1,15 @@
 import numpy as np
 from math import *
+from Quadrature import Quadrature
 from Mesh import Mesh 
 from Kinetic import Kinetic
 from Output import Output
 
 # Datum for solving the problem 
 # Initial data and exact solutions (For testing only we have the exact solutions)
-
+# Exact intensity data
+def exact_I(z,mu,t):
+    return np.sin(z-mu*t)
 # Energy density data
 def exact_Er(z, t):
     return np.cos(t/np.sqrt(3)) * np.cos(z) # Only for tests.
@@ -15,41 +18,49 @@ def initial_Er(z):
     return np.ones_like(z)*7.716111*10**(-16)
     #return 1+0.2*np.sin(2*np.pi*z)
     #return exact_Er(z, 0.0)
-
 # Flux data
-
 def exact_F(z,t):    
     return np.sin(t/np.sqrt(3))*np.sin(z)/np.sqrt(3) # Only for tests.
-
 def initial_F(z):
     return np.zeros_like(z) # Initial flux is zero everywhere.
     #return exact_F(z,0.0)
+# Conditional distribution data
+def exact_rho(z, mu, t):
+    return exact_I(z, mu, t)
 
+def initial_rho(z,mu):
+    return exact_rho(z, mu, 0.0)
 # Temperature data
 def initial_T(z):
     return np.ones_like(z)*1.6667*10**(-1) # Initial temperature is 1 everywhere.
 # Physics parameters
 def sigma(t):
-    return 1.0/t**3 # Opacity .
+    return 0.0 # Opacity is zero for testing purposes.
+    # return 1.0/t**3 # Opacity .
 if __name__ == "__main__":
     # Final time of the simulation
-    Final_Time = 15.0
+    Final_Time = 1.0
     # Physical parameters
-    epsilon    = 1.6875
+    epsilon    = 1.0
     Cv         = 29.630/10.0
     T_incoming = 1.0
+    # Phase space parameters
+    N_mu       = 2         # Number of discrete ordinates.
     # Mesh parameters
     z_min      = 0.0       #Left boundary interval
-    z_max      = 1.0       #Right boundary interval
-    Nx         = 100       #Number of cells
+    z_max      = 2.0*pi    #Right boundary interval
+    Nx         = 20       #Number of cells
     Ng         = 1         # Number of ghost cells on each side of the domain
+    # QUadrature class
+    quadrature = Quadrature(N_mu)
     # Construct the mesh class
     mesh       = Mesh(z_min, z_max, Nx, Ng)
     # Construct the kinetic class which solves the problem.
-    kinetic    = Kinetic(mesh, epsilon, Cv, T_incoming,sigma, initial_Er, initial_F, initial_T, Final_Time)
+    kinetic    = Kinetic(quadrature, mesh, epsilon, Cv, T_incoming,sigma, initial_rho, initial_Er, initial_F, initial_T, Final_Time)
     # Solve the problem
     kinetic.solve()
     #kinetic.save_results() # Save the results to a text file.
-    output     = Output(kinetic, exact_Er, exact_F)
+    output     = Output(kinetic, exact_rho,exact_Er, exact_F)
     #output.temperature_plot_test()
-    output.plot_data()
+    #output.plot_data()
+    output.plot_rho_subplots()

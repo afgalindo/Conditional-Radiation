@@ -9,6 +9,7 @@ class Mesh:
     def __init__(self, left_boundary, right_boundary, Nz, Ng):
         self.left_boundary      = left_boundary
         self.right_boundary     = right_boundary
+        self.interval_length    = right_boundary-left_boundary
         self.Nz                 = Nz
         self.Ng                 = Ng
         self.dz                 = (self.right_boundary - self.left_boundary) / self.Nz
