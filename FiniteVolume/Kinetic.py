@@ -45,12 +45,14 @@ class Kinetic:
     def solve(self):
         while self.current_time < self.Final_Time:
             dt = self.time_integration.compute_dt(self.current_time, self.Final_Time)
-            self.rho = self.time_integration.Semi_Lagrangian_Evol(self.rho,dt)
-            #self.Er, self.F, self.T = self.time_integration.compute_IMEX(self.Er, self.F, self.T,dt)
-            print(self.T[1])
+            Edd = self.staggered_fv.Eddington_Factor_Periodic(self.rho)
+            #Edd= 1.0/3.0
+            self.rho = self.time_integration.Semi_Lagrangian_Evol(self.rho, Edd, self.Er, self.F, self.T ,dt)
+            #self.rho = self.time_integration.Semi_Lagrangian_Evol(self.rho,dt)
+            self.Er, self.F, self.T = self.time_integration.compute_IMEX(Edd, self.Er, self.F, self.T,dt)
             self.current_time += dt
             print(f"Current time: {self.current_time:.4f}")        
-
+        print(self.rho)
     def save_results(self, folder="Data"):
         """Saves Er and T to separate text files with Final_Time in the filename."""
         if not os.path.exists(folder):

@@ -31,6 +31,8 @@ class Output:
         if not os.path.exists(folder):
             os.makedirs(folder)
 
+        # Extract exact data
+
         # Extract interior data (excluding ghost cells)
         approx_Er_data = self.Er[self.mesh.idz_int_cell]
         approx_F_data  = self.F[self.mesh.idz_int_faces]
@@ -41,7 +43,8 @@ class Output:
 
         # 1. Energy Density Plot
         plt.subplot(1, 3, 1)
-        plt.plot(self.z_cell_int, approx_Er_data, 'r-', label='Approx $E_r$')
+        plt.plot(self.z_cell_int, self.exact_Er(self.z_cell_int,self.Final_Time), 'b', label='Exact$E_r$')
+        plt.plot(self.z_cell_int, approx_Er_data, 'r--', label='Approx $E_r$')
         plt.title('Energy Density ($E_r$)')
         plt.xlabel('z')
         plt.ylabel('$E_r$')
@@ -50,7 +53,8 @@ class Output:
 
         # 2. Flux Plot
         plt.subplot(1, 3, 2)
-        plt.plot(self.z_face_int, approx_F_data, 'g-', label='Approx $F$')
+        plt.plot(self.z_face_int, self.exact_F(self.z_face_int,self.Final_Time), label='Approx $F$')
+        plt.plot(self.z_face_int, approx_F_data, 'g--', label='Approx $F$')
         plt.title('Flux ($F$)')
         plt.xlabel('z')
         plt.ylabel('$F$')
@@ -86,7 +90,7 @@ class Output:
         plt.title(f'Material Temperature Profile at $t = {self.Final_Time}$')
         plt.xlabel('Position ($z$)')
         plt.ylabel('Temperature ($T$)')
-      #  plt.grid(True, which='both', linestyle='--', alpha=0.7)
+        plt.grid(True, which='both', linestyle='--', alpha=0.7)
         plt.legend()
         
         # Ensure the y-axis shows the full range from background to incoming
@@ -189,8 +193,8 @@ class Output:
         for m in range(n_mu):
             plt.subplot(rows, cols, m + 1)
             rho_m_ext   = self.exact_rho(self.z_cell_int,self.mu[m]/self.epsilon, self.Final_Time)
-            plt.plot(self.z_cell_int, rho_m_ext, label= "exact")
-            plt.plot(self.z_cell_int, self.rho[m, self.idz_int_cell], color='teal')
+            plt.plot(self.z_cell_int, rho_m_ext, color="magenta",label= "exact")
+            plt.plot(self.z_cell_int, self.rho[m, self.idz_int_cell],"--", color='teal',label="approx")
             plt.title(f'$\mu = {self.mu[m]:.4f}$')
             plt.xlabel('z')
             plt.ylabel('$\\rho$')

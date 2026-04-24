@@ -28,23 +28,40 @@ class StaggeredFV:
         # Evaluate the function at the face values of the cells.
         f_h = func(self.z_face)
         return f_h
+    #===================================================
+    # Takes as a parameter a quantity that is defined on the interior cells
+    # and computes its finite difference. It is defined on the faces of the 
+    # mesh,
+    def grad_int(self,W):
+        f_idz = self.idz_int_faces
+        dWdz  = (W[f_idz]-W[f_idz-1])/self.dz 
+        return dWdz
+    #========================================
+    # Takes as a parameter a quantity that is defined on the faces
+    # and computes its finite difference. It is defined on the interior of the 
+    # mesh,
+    def grad_face(self,V):
+        c_idz = self.idz_int_cell
+        dVdz  = (V[c_idz+1]-V[c_idz])/self.dz# Compute derivate of the flux F at the cell centers.
+        return dVdz
+    #===================================================
+    def Eddington_Factor_Periodic(self,rho):
+        weights = self.quadrature.w*self.quadrature.mu**2
+        return weights @ rho
     #------------------------------------------------------------
     def Compute_Residual_Er(self, Er, F, epsilon):
         "Calculates the residual for the energy at the cell centers."
         residual_Er        = np.zeros_like(Er)
         c_idz              = self.idz_int_cell
-        dFdz               = (F[c_idz+1]-F[c_idz])/self.dz# Compute derivate of the flux F at the cell centers.
-        #source             = (T[c_idz]**4-Er[c_idz]) # Compute the source term at the cell centers.
-        residual_Er[c_idz] = -dFdz/epsilon #+ source/epsilon**2 # Compute the residual for the energy Er at the cell centers.
+        residual_Er[c_idz] = -self.grad_face(F)/epsilon #+ source/epsilon**2 # Compute the residual for the energy Er at the cell centers.
         return residual_Er
     #------------------------------------------------------------
-    def Compute_Residual_F(self, Er, F, epsilon):
+    def Compute_Residual_F(self, Er, F, Edd, epsilon):
         "Calculates the residual for the flux at the faces of the cells."
         residual_F                     = np.zeros_like(F)
         f_idz                          = self.idz_int_faces
-        dEdz                           = (Er[f_idz]-Er[f_idz-1])/self.dz
-        #source                         = -F[f_idz]
-        residual_F[f_idz]              = -(1.0/3.0)*dEdz/epsilon #+ source/epsilon**2
+        P                              = Edd*Er
+        residual_F[f_idz]              = -self.grad_int(P)/epsilon 
         return residual_F
     #----------------------------------------------------------------------------
     def Enforce_Periodic_BC_rho(self,rho):
@@ -55,19 +72,18 @@ class StaggeredFV:
         rho[:,self.mesh.idz_cell[:Ng]]  = rho[:,self.mesh.idz_int_cell[-Ng:]]
         rho[:,self.mesh.idz_cell[-Ng:]] = rho[:,self.mesh.idz_int_cell[:Ng]]       
     #-------------------------------------------------------------------------------
-    # Enforces Periodic_BC
-    def Enforce_Periodic_BC_Er_F_T(self,Er,F,T):
-        # Enforce periodic boundary conditions for the energy Er and flux F.
-        # This will be used in the time-stepping loop to update the values of Er and F at the boundaries of the domain.
-        # The periodic boundary conditions will be enforced by setting the values of Er and F at the ghost cells to be equal to the values at the corresponding interior cells.
+    # Enforces Periodic_BC interior cells
+    def Enforce_Periodic_BC_cell(self,W):
+        # Enforce periodic boundary conditions for quantities defined in the interior points
         Ng = self.mesh.Ng
-        Er[self.mesh.idz_cell[:Ng]]     = Er[self.mesh.idz_int_cell[-Ng:]]
-        Er[self.mesh.idz_cell[-Ng:]]    = Er[self.mesh.idz_int_cell[:Ng]]
-        F[self.mesh.idz_faces[:Ng]]     = F[self.mesh.idz_int_faces[-Ng:]]
-        F[self.mesh.idz_faces[-Ng:]]    = F[self.mesh.idz_int_faces[:Ng]]
-        T[self.mesh.idz_cell[:Ng]]      = T[self.mesh.idz_int_cell[-Ng:]]
-        T[self.mesh.idz_cell[-Ng:]]     = T[self.mesh.idz_int_cell[:Ng]]
-    # Enforces Markshaw wave bc
+        W[self.mesh.idz_cell[:Ng]]     = W[self.mesh.idz_int_cell[-Ng:]]
+        W[self.mesh.idz_cell[-Ng:]]    = W[self.mesh.idz_int_cell[:Ng]]
+    # Enforce Periodic BOundary conditions in quantities defined on faces
+    def Enforce_Periodic_BC_face(self,V):
+        Ng = self.mesh.Ng
+        V[self.mesh.idz_faces[:Ng]]     = V[self.mesh.idz_int_faces[-Ng:]]
+        V[self.mesh.idz_faces[-Ng:]]    = V[self.mesh.idz_int_faces[:Ng]]
+     # Enforces Markshaw wave bc
     def Enforce_MW_BC(self, Er, F, T_incoming):
         # 1. Surface source (phi = T^4)
         phi_in = T_incoming**4
@@ -115,3 +131,4 @@ class StaggeredFV:
         for i in c_idz:
             Er_next[i], T_next[i] = self.algebraic_solver(Er[i],T[i],sigma_T[i],eps, Cv, dt)
         return Er_next, T_next
+    

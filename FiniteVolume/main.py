@@ -9,24 +9,36 @@ from Output import Output
 # Initial data and exact solutions (For testing only we have the exact solutions)
 # Exact intensity data
 def exact_I(z,mu,t):
-    return np.sin(z-mu*t)
+    return 1+0.2*np.sin(z-mu*t)
 # Energy density data
 def exact_Er(z, t):
-    return np.cos(t/np.sqrt(3)) * np.cos(z) # Only for tests.
-
+    value=0.0
+    if t==0:
+        value=2.0+0.4*np.sin(z)
+    else:
+        value=2.0+0.4*np.sin(z)*np.sin(t)/t
+    return value
 def initial_Er(z):
-    return np.ones_like(z)*7.716111*10**(-16)
+    return exact_Er(z,0)
+    #return np.ones_like(z)*7.716111*10**(-16)
     #return 1+0.2*np.sin(2*np.pi*z)
     #return exact_Er(z, 0.0)
 # Flux data
-def exact_F(z,t):    
-    return np.sin(t/np.sqrt(3))*np.sin(z)/np.sqrt(3) # Only for tests.
+def exact_F(z,t):   
+    value = 0.0 
+    if t==0:
+        value=np.zeros_like(z)
+    else:
+        value=0.4*np.cos(z)*(t*np.cos(t)-np.sin(t))/t**2  
+    return value
+    #return np.sin(t/np.sqrt(3))*np.sin(z)/np.sqrt(3) # Only for tests.
 def initial_F(z):
     return np.zeros_like(z) # Initial flux is zero everywhere.
     #return exact_F(z,0.0)
 # Conditional distribution data
 def exact_rho(z, mu, t):
-    return exact_I(z, mu, t)
+    #return exact_I(z,mu,t)
+    return (exact_I(z, mu, t)-1.5*mu*exact_F(z,t))/exact_Er(z,t)
 
 def initial_rho(z,mu):
     return exact_rho(z, mu, 0.0)
@@ -35,7 +47,7 @@ def initial_T(z):
     return np.ones_like(z)*1.6667*10**(-1) # Initial temperature is 1 everywhere.
 # Physics parameters
 def sigma(t):
-    return 0.0 # Opacity is zero for testing purposes.
+    return np.zeros_like(t) # Opacity is zero for testing purposes.
     # return 1.0/t**3 # Opacity .
 if __name__ == "__main__":
     # Final time of the simulation
@@ -45,11 +57,11 @@ if __name__ == "__main__":
     Cv         = 29.630/10.0
     T_incoming = 1.0
     # Phase space parameters
-    N_mu       = 2         # Number of discrete ordinates.
+    N_mu       = 5         # Number of discrete ordinates.
     # Mesh parameters
     z_min      = 0.0       #Left boundary interval
     z_max      = 2.0*pi    #Right boundary interval
-    Nx         = 20       #Number of cells
+    Nx         = 100       #Number of cells
     Ng         = 1         # Number of ghost cells on each side of the domain
     # QUadrature class
     quadrature = Quadrature(N_mu)
@@ -62,5 +74,5 @@ if __name__ == "__main__":
     #kinetic.save_results() # Save the results to a text file.
     output     = Output(kinetic, exact_rho,exact_Er, exact_F)
     #output.temperature_plot_test()
-    #output.plot_data()
+    output.plot_data()
     output.plot_rho_subplots()
