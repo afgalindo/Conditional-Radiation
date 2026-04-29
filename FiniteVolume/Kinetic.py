@@ -24,6 +24,11 @@ class Kinetic:
         self.initial_T          = initial_T
         #----------------------
         self.rho, self.Er, self.F, self.T = self.Initialize_Data(self.initial_rho, self.initial_Er, self.initial_F, self.initial_T)            
+        #---------------------------------------------
+        # I Think we need to keep track of the moments
+        #----------------------------------------------
+        self.Edd                = np.zeros_like(self.Er)
+        self.moments_rho        = np.zeros((2,len(self.Er)))
         self.time_integration   = TimeIntegration(self.quadrature,self.mesh, self.staggered_fv, self.epsilon, self.Cv, self.T_incoming,self.sigma)
         self.Final_Time         = Final_Time
         self.current_time       = 0.0 
@@ -45,14 +50,14 @@ class Kinetic:
     def solve(self):
         while self.current_time < self.Final_Time:
             dt = self.time_integration.compute_dt(self.current_time, self.Final_Time)
-            Edd = self.staggered_fv.Eddington_Factor_Periodic(self.rho)
+            self.Edd = self.staggered_fv.Eddington_Factor_Periodic(self.rho)
             #Edd= 1.0/3.0
-            self.rho = self.time_integration.Semi_Lagrangian_Evol(self.rho, Edd, self.Er, self.F, self.T ,dt)
-            #self.rho = self.time_integration.Semi_Lagrangian_Evol(self.rho,dt)
-            self.Er, self.F, self.T = self.time_integration.compute_IMEX(Edd, self.Er, self.F, self.T,dt)
+            self.rho   = self.time_integration.Semi_Lagrangian_Evol(self.rho, self.Edd, self.Er, self.F, self.T ,dt)
+            # Compute moments to check conservation strategy
+            self.moments_rho = self.quadrature.Compute_Moments(self.rho)
+            self.Er, self.F, self.T = self.time_integration.compute_IMEX(self.Edd, self.Er, self.F, self.T,dt)
             self.current_time += dt
             print(f"Current time: {self.current_time:.4f}")        
-        print(self.rho)
     def save_results(self, folder="Data"):
         """Saves Er and T to separate text files with Final_Time in the filename."""
         if not os.path.exists(folder):

@@ -19,6 +19,7 @@ class Output:
         self.Er            = kinetic.Er  # Energy density at the cell centers.
         self.F             = kinetic.F   # Flux at the faces of the cells.
         self.T             = kinetic.T   # Temperature at the cell centers.
+        self.moments_rho   = kinetic.moments_rho # Moments of the conditional distribution \rho
         self.quadrature    = kinetic.quadrature  # quadrature class
         self.mu            = self.quadrature.mu
         self.mesh          = kinetic.mesh  # Mesh class
@@ -108,31 +109,33 @@ class Output:
             print(f"Directory '{folder}' created.")
 
         # File names provided
-        Er_filenames = [
-            "Er_time_0_0.dat", "Er_time_0_1.dat", "Er_time_0_25.dat", 
-            "Er_time_0_5.dat", "Er_time_0_75.dat", "Er_time_1_0.dat", 
-            "Er_time_1_5.dat", "Er_time_2_0.dat"
-        ]
+        # Er_filenames = [
+        #     "Er_time_0_0.dat", "Er_time_0_1.dat", "Er_time_0_25.dat", 
+        #     "Er_time_0_5.dat", "Er_time_0_75.dat", "Er_time_1_0.dat", 
+        #     "Er_time_1_5.dat", "Er_time_2_0.dat"
+        # ]
 
         plt.figure(figsize=(10, 6))
 
         # Read data from files and plot
-        for f_name in Er_filenames:
-            file_path = os.path.join(data_folder, f_name)
+        #for f_name in Er_filenames:
+        #    file_path = os.path.join(data_folder, f_name)
             
-            # Check if file exists to avoid crashing if a specific timestep is missing
-            if os.path.exists(file_path):
+        #    # Check if file exists to avoid crashing if a specific timestep is missing
+        #    if os.path.exists(file_path):
                 # Load data: Column 0 is z, Column 1 is Er
-                data = np.loadtxt(file_path)
-                z = data[:, 0]
-                er_val = data[:, 1]**(1.0/4.0)  # Plotting Er^(1/4) for better visualization of temperature evolution
+        #        data = np.loadtxt(file_path)
+        #        z = data[:, 0]
+        #        er_val = data[:, 1]**(1.0/4.0)  # Plotting Er^(1/4) for better visualization of temperature evolution
 
-                # Convert filename time (0_25) to display time (0.25) for the legend
-                display_time = f_name.split("time_")[1].replace(".dat", "").replace("_", ".")
+        #        # Convert filename time (0_25) to display time (0.25) for the legend
+        #        display_time = f_name.split("time_")[1].replace(".dat", "").replace("_", ".")
                 
-                plt.plot(z, er_val, '--',label=f"t = {display_time}")
-            else:
-                print(f"Warning: {f_name} not found in {data_folder}. Skipping.")
+        #        plt.plot(z, er_val, '--',label=f"t = {display_time}")
+        #    else:
+        #        print(f"Warning: {f_name} not found in {data_folder}. Skipping.")
+        z = self.z_cell_int
+        plt.plot(z, self.Er[self.idz_int_cell]**(0.25),'g',label="Er^(1/4)")
         plt.plot(z, np.ones_like(z), 'k-', label='T=1.0')  # Initial condition line for reference
         # Formatting the plot
         plt.title('Evolution of Radiation Energy Density ($E_r^{1/4}$)')
@@ -209,3 +212,91 @@ class Output:
         save_path = os.path.join(folder, filename)
         plt.savefig(save_path)
         plt.show()
+    
+    def plot_moments_rho(self, filename="moments_rho.png", folder="Plots"):
+        """Plots the 0th and 1st moments of the rho distribution."""
+        if not os.path.exists(folder):
+            os.makedirs(folder)
+
+        # Extract moments for interior cells
+        # moments_rho was initialized as (2, len(Er)) in Kinetic
+        phi_approx = self.moments_rho[0, self.idz_int_cell]
+        current_approx = self.moments_rho[1, self.idz_int_cell]
+        
+        
+        plt.figure(figsize=(14, 6))
+
+        # Subplot 1: 0th Moment vs Energy Density
+        plt.subplot(1, 2, 1)
+        plt.plot(self.z_cell_int, phi_approx, 'ro', markersize=4, alpha=0.6, label='$\phi = \int \\rho d\mu$')
+        plt.plot(self.z_cell_int, np.ones_like(self.z_cell_int), 'k--', linewidth=1, label='Exact')
+        plt.title(f'0th Moment (Scalar Flux) at $t={self.Final_Time}$')
+        plt.xlabel('z')
+        plt.ylabel('Value')
+        plt.legend()
+        plt.grid(True, linestyle=':', alpha=0.7)
+
+        # Subplot 2: 1st Moment (Current)
+        plt.subplot(1, 2, 2)
+        plt.plot(self.z_cell_int, current_approx, 'g-', linewidth=2, label='$J = \int \mu \\rho d\mu$')
+        plt.plot(self.z_cell_int, np.zeros_like(self.z_cell_int), 'k--', linewidth=1, label='Exact')
+        
+        plt.title(f'1st Moment (Current) at $t={self.Final_Time}$')
+        plt.xlabel('z')
+        plt.ylabel('Value')
+        plt.legend()
+        plt.grid(True, linestyle=':', alpha=0.7)
+
+        plt.tight_layout()
+        save_path = os.path.join(folder, filename)
+        plt.savefig(save_path, dpi=300)
+        print(f"Moments plot saved to: {save_path}")
+        plt.show()
+    
+    def plot_error_rho(self, filename="error_rho_subplots.png", folder="Plots"):
+        """Plots each mu in its errorown subplot for clearer individual viewing."""
+        n_mu = len(self.mu)
+        cols = 3
+        rows = (n_mu + cols - 1) // cols
+
+        plt.figure(figsize=(15, 4 * rows))
+        
+        for m in range(n_mu):
+            plt.subplot(rows, cols, m + 1)
+            rho_m_ext   = self.exact_rho(self.z_cell_int,self.mu[m]/self.epsilon, self.Final_Time)
+            plt.plot(self.z_cell_int, rho_m_ext-self.rho[m, self.idz_int_cell], '--',color="magenta",label= "error")
+            plt.title(f'$\mu = {self.mu[m]:.4f}$')
+            plt.xlabel('z')
+            plt.ylabel('$\\rho$')
+            plt.grid(True, alpha=0.3)
+
+        plt.suptitle(f'Spatial distribution of $\\rho$ for each $\mu$ at $t = {self.Final_Time:.4f}$', fontsize=16)
+        plt.tight_layout(rect=[0, 0.03, 1, 0.95])
+        
+        if not os.path.exists(folder):
+            os.makedirs(folder)
+            
+        save_path = os.path.join(folder, filename)
+        plt.savefig(save_path)
+        plt.show()
+
+    def compute_errors(self):
+        " Computes the L^{\infinity} errors of the approximation"
+        N = self.quadrature.N_mu
+        error_rho = np.zeros(N)
+        #------------------------------
+        for m in range(N):
+            rho_m_ext   = self.exact_rho(self.z_cell_int,self.mu[m]/self.epsilon, self.Final_Time)
+            local_error_rho= np.abs(rho_m_ext-self.rho[m, self.idz_int_cell])
+            error_rho[m] = np.max(local_error_rho)
+
+        Er_exact = self.exact_Er(self.z_cell_int, self.Final_Time)
+        local_Er = np.abs(Er_exact-self.Er[self.idz_int_cell])
+        error_Er = np.max(local_Er)
+
+        F_exact  = self.exact_F(self.z_face_int,self.Final_Time)
+        local_F  = np.abs(F_exact-self.F[self.idz_int_faces])
+        Error_F  = np.max(local_F)
+        return error_rho, error_Er, Error_F
+    
+       

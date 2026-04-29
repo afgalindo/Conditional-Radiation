@@ -4,6 +4,7 @@
 *.txt
 *.png
 *.dat
+*.xlsx
 ## Ignore the following files:
 
 __pycache__/

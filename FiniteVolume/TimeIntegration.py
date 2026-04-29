@@ -23,38 +23,6 @@ class TimeIntegration:
            dt = Time - current_time
        return dt
     
-    # def Semi_Lagrangian_Evol(self, rho, dt):
-    #     """
-    #     Solves rho_t + mu*rho_z = 0
-    #     rho: matrix of shape (N_mu, N_cells + 2*Ng)
-    #     """
-    #     rho_next = np.zeros_like(rho)
-    #     # We want to update the interior cells
-    #     z_arrival = self.z_int_cell 
-    #     L = self.mesh.interval_length
-        
-    #     for m in range(self.N_mu):
-    #         # 1. Find the departure point: z* = z_arrival - velocity * dt
-    #         # Velocity is mu[m] / epsilon (if you are solving the epsilon-scaled eqn)
-    #         velocity = self.mu[m] / self.eps 
-    #         z_departure = (z_arrival - velocity * dt) % self.mesh.left_boundary # This assumes that the left point is zero.
-            
-    #         # 2. Apply Periodic BCs: wrap the departure point back into [left, right]
-    #         # Adjusting for the shift if your left boundary is not 0
-    #         #z_star_wrapped = (z_departure - self.mesh.left_boundary) % L + self.mesh.left_boundary
-            
-    #         # 3. Interpolate from the old rho at z_star
-    #         # We use the full z_cell and the row rho[m,:] to interpolate
-    #         rho_next[m, self.mesh.idz_int_cell] = np.interp(
-    #             z_departure, 
-    #             self.mesh.z_cell, 
-    #             rho[m, :]
-    #         )
-            
-    #     # 4. Update ghost cells for periodicity (if applicable)
-    #     # If your mesh is purely periodic, you'd sync rho_next[0] and rho_next[-1] here
-    #     self.staggered_fv.Enforce_Periodic_BC_rho(rho_next)
-    #     return rho_next
     def Semi_Lagrangian_Evol(self, rho, Edd, Er, F, T ,dt):
         """
         Solves rho_t + mu*rho_z = Source
@@ -112,6 +80,11 @@ class TimeIntegration:
 
             rho_next[m,self.mesh.idz_int_cell] += 2.0*dt*source
 
+        # CONSERVATION OF INVARIANTS STEP HERE
+        dL        = rho_next-rho           
+        dL        = self.quadrature.Project_Residual(dL)
+        rho_next  = rho+dL
+        # BOUNDARY CONDITIONS ENFORCED HERE
         self.staggered_fv.Enforce_Periodic_BC_rho(rho_next)
         return rho_next
     
