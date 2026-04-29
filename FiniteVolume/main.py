@@ -77,6 +77,7 @@ if __name__ == "__main__":
     output     = Output(kinetic, exact_rho,exact_Er, exact_F)
    # output.temperature_plot_test()
     output.plot_rho_subplots()
+    output.plot_data()
     #output.plot_error_rho()
    # output.plot_moments_rho()
     # Calculate errors
