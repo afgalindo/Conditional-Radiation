@@ -1,5 +1,6 @@
 import numpy as np
 
+
 class TimeIntegration:
     def __init__(self, quadrature, mesh, staggered_fv, epsilon, Cv, T_incoming, sigma):
         self.quadrature   = quadrature
@@ -50,7 +51,7 @@ class TimeIntegration:
         for m in range(self.N_mu):
             # Velocity is mu[m] / epsilon (if you are solving the epsilon-scaled eqn)
             velocity = self.mu[m] / self.eps 
-            z_departure = (z_int- 2.0*velocity * dt) % L # This assumes that the left point is zero.
+            z_departure = (z_int- velocity * dt) % L # This assumes that the left point is zero.
             z_src       =(z_int- velocity * dt) % L # Points that in the source will be evaluated
             # 3. Interpolate from the old rho at z_star
             # We use the full z_cell and the row rho[m,:] to interpolate
@@ -60,6 +61,7 @@ class TimeIntegration:
                 self.mesh.z_cell, 
                 rho[m, :]
             )
+
             rho_[m, self.mesh.idz_int_cell] = np.interp(
                z_src, 
                self.mesh.z_cell, 
@@ -78,7 +80,7 @@ class TimeIntegration:
             source     += 1.5*self.mu[m]*(dEdd_Erdz_-self.mu[m]*dF_dz_)   
             source     /= (self.eps*Er_)
 
-            rho_next[m,self.mesh.idz_int_cell] += 2.0*dt*source
+            rho_next[m,self.mesh.idz_int_cell] += dt*source
 
         # CONSERVATION OF INVARIANTS STEP HERE
         dL        = rho_next-rho           

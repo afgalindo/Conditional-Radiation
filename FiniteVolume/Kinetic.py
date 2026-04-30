@@ -51,10 +51,13 @@ class Kinetic:
         while self.current_time < self.Final_Time:
             dt = self.time_integration.compute_dt(self.current_time, self.Final_Time)
             self.Edd = self.staggered_fv.Eddington_Factor_Periodic(self.rho)
-            #Edd= 1.0/3.0
+            Edd= 1.0/3.0
             self.rho   = self.time_integration.Semi_Lagrangian_Evol(self.rho, self.Edd, self.Er, self.F, self.T ,dt)
+            #self.rho   = self.time_integration.Semi_Lagrangian_Evol_Artificial(self.rho,self.current_time ,dt)
+            #self.rho = self.time_integration.Semi_Lagrangian_Evol_Even_More_Artificial(self.rho,self.current_time,dt)
             # Compute moments to check conservation strategy
-            self.moments_rho = self.quadrature.Compute_Moments(self.rho)
+            #self.moments_rho = self.quadrature.Compute_Moments(self.rho)
+            #self.Edd = self.staggered_fv.Eddington_Factor_Artificial(self.current_time)
             self.Er, self.F, self.T = self.time_integration.compute_IMEX(self.Edd, self.Er, self.F, self.T,dt)
             self.current_time += dt
             print(f"Current time: {self.current_time:.4f}")        

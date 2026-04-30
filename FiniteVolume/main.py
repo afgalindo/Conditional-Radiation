@@ -53,7 +53,7 @@ def sigma(t):
     #return 1.0/t**3 # Opacity .
 if __name__ == "__main__":
     # Final time of the simulation
-    Final_Time = 0.01
+    Final_Time = 2.0
     # Physical parameters
     epsilon    = 1.0
     Cv         = 10.0**6#29.630/10.0
@@ -77,10 +77,10 @@ if __name__ == "__main__":
     output     = Output(kinetic, exact_rho,exact_Er, exact_F)
    # output.temperature_plot_test()
     output.plot_rho_subplots()
-    output.plot_data()
+    #output.plot_data()
     #output.plot_error_rho()
    # output.plot_moments_rho()
-    # Calculate errors
+    #Calculate errors
     # error_rho, error_Er, error_F = output.compute_errors()
 
     # print(f"Error Er: {error_Er:.16e}")

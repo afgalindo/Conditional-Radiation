@@ -3,6 +3,14 @@ from scipy.optimize import root
 from Mesh import Mesh 
 # This class constructs the functions to handle the staggered finite volume methods.
 # It contains functionality to interpolate a function at the cell center and/or faces of the cells.
+
+def Edd_(z,t):
+    value = 0.0 
+    if (t==0):
+        value = 1.0/3.0
+    else:
+        value = (2.0/3.0+0.4*np.sin(z)*((t**2-2)*np.sin(t)+2.0*t*np.cos(t))/t**3)/(2.0+0.4*np.sin(z)*np.sin(t)/t)
+    return value
 class StaggeredFV:
     def __init__(self, quadrature, mesh):
         self.quadrature    = quadrature
@@ -131,4 +139,7 @@ class StaggeredFV:
         for i in c_idz:
             Er_next[i], T_next[i] = self.algebraic_solver(Er[i],T[i],sigma_T[i],eps, Cv, dt)
         return Er_next, T_next
+    
+    def Eddington_Factor_Artificial(self,t):
+        return Edd_(self.z_cell,t)
     
