@@ -53,7 +53,7 @@ def sigma(t):
     #return 1.0/t**3 # Opacity .
 if __name__ == "__main__":
     # Final time of the simulation
-    Final_Time = 2.0
+    Final_Time = 1.0
     # Physical parameters
     epsilon    = 1.0
     Cv         = 10.0**6#29.630/10.0
@@ -77,17 +77,17 @@ if __name__ == "__main__":
     output     = Output(kinetic, exact_rho,exact_Er, exact_F)
    # output.temperature_plot_test()
     output.plot_rho_subplots()
-    #output.plot_data()
-    #output.plot_error_rho()
+    output.plot_data()
+    output.plot_error_rho()
    # output.plot_moments_rho()
     #Calculate errors
-    # error_rho, error_Er, error_F = output.compute_errors()
+    error_rho, error_Er, error_F = output.compute_errors()
 
-    # print(f"Error Er: {error_Er:.16e}")
-    # print(f"Error F : {error_F:.16e}")
-    # print("\nErrors for rho across mu directions:")
-    # print("-" * 45)
-    # for m, err in enumerate(error_rho):
-    #     mu_val = quadrature.mu[m]
-    #     print(f"mu = {mu_val:10.6f} | Error: {err:.16e}")
-    # print("-" * 45)
+    print(f"Error Er: {error_Er:.16e}")
+    print(f"Error F : {error_F:.16e}")
+    print("\nErrors for rho across mu directions:")
+    print("-" * 45)
+    for m, err in enumerate(error_rho):
+        mu_val = quadrature.mu[m]
+        print(f"mu = {mu_val:10.6f} | Error: {err:.16e}")
+    print("-" * 45)

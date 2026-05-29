@@ -1,16 +1,17 @@
 import numpy as np
 from scipy.optimize import root
+from scipy.sparse import coo_matrix
 from Mesh import Mesh 
 # This class constructs the functions to handle the staggered finite volume methods.
 # It contains functionality to interpolate a function at the cell center and/or faces of the cells.
 
-def Edd_(z,t):
-    value = 0.0 
-    if (t==0):
-        value = 1.0/3.0
-    else:
-        value = (2.0/3.0+0.4*np.sin(z)*((t**2-2)*np.sin(t)+2.0*t*np.cos(t))/t**3)/(2.0+0.4*np.sin(z)*np.sin(t)/t)
-    return value
+# def Edd_(z,t):
+#     value = 0.0 
+#     if (t==0):
+#         value = 1.0/3.0
+#     else:
+#         value = (2.0/3.0+0.4*np.sin(z)*((t**2-2)*np.sin(t)+2.0*t*np.cos(t))/t**3)/(2.0+0.4*np.sin(z)*np.sin(t)/t)
+#     return value
 class StaggeredFV:
     def __init__(self, quadrature, mesh):
         self.quadrature    = quadrature
@@ -22,7 +23,7 @@ class StaggeredFV:
         self.idz_int_faces = self.mesh.idz_int_faces    
         self.z_cell        = self.mesh.z_cell
         self.z_face        = self.mesh.z_face
-    
+
     # Interpolate a function at the cell center of the cells.
     # This will be used for initialization of the energy Er
     def Interpolate_In_Cell(self, func):
@@ -139,7 +140,27 @@ class StaggeredFV:
         for i in c_idz:
             Er_next[i], T_next[i] = self.algebraic_solver(Er[i],T[i],sigma_T[i],eps, Cv, dt)
         return Er_next, T_next
+    #==================================================
+    # What goes below is for the Moment-Temperature system,
+    # That will be solved Fully Implicitly, thus we have to solver
+    # For F
+    #==================================================
+    def Alg_Equations_Moment_Temp(self,x,y,z,Er, F,T_n,sig,sig_half,eps,Cv,dt):
+        # x for Er
+        # y for F
+        # z for T
+
+        f1 = (1.0+dt*sig/eps**2)*x-(dt*sig/eps**2)*(y**4)-Er
+        f2 = y+(dt*sig/eps**2/Cv)*(y**4-x)-T_n
+        f3 = (1.0+dt*sig_half/eps**2)*y-(dt*sig_half/eps**2)*z- F
+        return [f1, f2, f3]
+    #==================================================
+    def algebraic_solver(self, Er_n, T_n, sig_Tn, eps, Cv, dt):
+        # 'vars' is a single list [x, y]
+        equations = lambda vars: self.alg_equations(vars[0], vars[1], Er_n, T_n, sig_Tn, eps, Cv, dt)
     
-    def Eddington_Factor_Artificial(self,t):
-        return Edd_(self.z_cell,t)
-    
+        # Use the previous time-step values as the initial guess for better convergence
+        x0 = [Er_n, T_n] 
+        sol = root(equations, x0)
+        # sol.x contains the resulting array [Er_new, T_new]
+        return sol.x[0], sol.x[1]
