@@ -1,6 +1,7 @@
 import numpy as np
-from scipy.sparse import coo_matrix
-from scipy.sparse.linalg import inv
+from scipy import sparse
+from scipy.optimize import fsolve
+from scipy.sparse.linalg import spsolve
 #For now we are going to implement a fully implicit scheme (Backward Euler) for 
 #the moment-temperature system, given lagged Eddington factor Edd and the Temperaturature.
 
@@ -10,6 +11,7 @@ class TimeIntegration_Implicit:
         self.mu           = self.quadrature.mu
         self.N_mu         = quadrature.N_mu
         self.mesh         = mesh 
+        self.Nz           = mesh.Nz
         self.z_int_cell   = mesh.z_cell[mesh.idz_int_cell]
         self.z_int_face   = mesh.z_face[mesh.idz_int_faces]
         self.dz           = self.mesh.dz
@@ -21,10 +23,12 @@ class TimeIntegration_Implicit:
         # Matrices required for Backward Euler Implicit Time Integration
         self.D_E           = None  # Derivative matrix for the energy equation.  
         self.construct_D_E() # Constructs the derivative matrix for the energy equation.
+        # Tolerance for nonlinear solvers
+        self.nonliner_solver_tol = 1e-6
     def compute_dt(self, current_time, Time):
        # Warning: with the 1/eps^2 scaling in your residuals, 
        # you may need an even smaller CFL (e.g., cfl * eps**2)  
-       dt = 0.00000001*self.dz**2
+       dt = 0.1*self.dz**2
        if current_time + dt > Time:
            dt = Time - current_time
        return dt
@@ -98,96 +102,185 @@ class TimeIntegration_Implicit:
         #================================================== 
     # Construct the sparse derivative matrix D_E for the energy equation.
     def construct_D_E(self):
-        int_cells   = self.mesh.idz_int_cell          # [Ng, Ng+1, ..., Ng+Nz-1]
-        N_total     = self.mesh.Nz + 2 * self.mesh.Ng
         inv_eps_dz  = 1 / (self.eps * self.dz)
-        row  = np.tile(int_cells, 2)
-        col  = np.concatenate((int_cells, int_cells + 1))
-        data = inv_eps_dz * np.repeat([-1, 1], self.mesh.Nz)
+        idz         = np.arange(self.Nz)
+        row         = np.tile(idz, 2)
+        col         = np.concatenate((idz, idz + 1))
+        data        = inv_eps_dz * np.repeat([-1, 1], self.mesh.Nz)
+        self.D_E    = sparse.coo_matrix((data, (row, col)), shape=(self.Nz, self.Nz + 1)).tocsr()
 
-        self.D_E = coo_matrix((data, (row, col)), shape=(N_total, N_total + 1)).tocsr()
-
-
-    def construct_sparse_blocks(self, Edd, T, dt):
+    def construct_sparse_M_D(self, Edd_ext, T_ext, dt):
         """
         Construct the sparse block matrices:
         M_E: Mass matrix for the energy equation.
         M_F: Mass matrix for the flux equation.
         M_T: Mass matrix for the temperature equation.
         D_F: Derivative matrix for the flux equation.
-        dB: Matrix for the linearized temperature terms in the energy equation.
-        dB_P: Matrix for the linearized temperature terms in the flux equation.
+
+        For now they will depend on the lagged Eddington factor and temperature, 
+        but they could be constructed using the current time step values in a nonlinear solver.
         """
-        Nz       = self.mesh.Nz
-        Ng       = self.mesh.Ng
-        N_total  = Nz + 2 * Ng
         inv_eps_dz  = 1 / (self.eps * self.dz)
-        int_cell = self.mesh.idz_int_cell  # [Ng, ..., Ng+Nz-1]
-        int_face = self.mesh.idz_int_faces # [Ng, ..., Ng+Nz]
-        " Construct M_E"
+        idz            = np.arange(self.Nz)
+        Edd            = Edd_ext[self.mesh.idz_int_cell] # Extracting values at the cell interiors
         #=====================================
         # Compute opacity
         #=====================================
-        sigma_T = self.sigma(T)
-        #================================
-        # Compute Average Opacity at faces
-        #================================
-        sigma_half    = 0.5*(sigma_T[:-1]+sigma_T[1:])
+        sigma_T_ext    = self.sigma(T_ext)
+        sigma_half     = 0.5*(sigma_T_ext[:-1]+sigma_T_ext[1:])
+        sigma_T        = sigma_T_ext[self.mesh.idz_int_cell]    #Extracting values at the cell interiors
+        #====================================
+        " Construct M_E"
         #=====================================
         # M_E: Mass matrix for the energy equation
         # Interior block: diagonal entries (1/dt + sigma/eps^2)
         #=====================================
-        row_E  = int_cell
-        col_E  = int_cell
-        data_E = 1.0 / dt + sigma_T[int_cell] / self.eps**2
+        row_E  = idz
+        col_E  = idz
+        data_E = 1.0 / dt + sigma_T/ self.eps**2
 
-        # Periodic BC rows: ghost cell 0 <-> interior face Nz
-        #                   ghost cell N_total-1 <-> interior face 1
-        row_E  = np.concatenate((row_E,  [0,       0,         N_total-1, N_total-1]))
-        col_E  = np.concatenate((col_E,  [0,       Nz,        N_total-1, Ng        ]))
-        data_E = np.concatenate((data_E, [1.0,    -1.0,        1.0,      -1.0     ]))
-
-        M_E = coo_matrix((data_E, (row_E, col_E)), shape=(N_total, N_total)).tocsr()
+        M_E = sparse.coo_matrix((data_E, (row_E, col_E)), shape=(self.Nz, self.Nz)).tocsr()
         " Construct M_T"
-        row_T  = int_cell
-        col_T  = int_cell
-        data_T = sigma_T[int_cell]/self.eps**2
+        row_T  = idz
+        col_T  = idz
+        data_T = sigma_T/self.eps**2
         # No need to enforce BC.
-        M_T = coo_matrix((data_T, (row_T, col_T)), shape=(N_total, N_total)).tocsr()
+        M_T = sparse.coo_matrix((data_T, (row_T, col_T)), shape=(self.Nz, self.Nz)).tocsr()
 
         " Construct M_F"
   
-        row_F  = int_face
-        col_F  = int_face
-        data_F = 1.0 / dt + sigma_half[int_face] / self.eps**2
-        # Periodic BC 
-        row_F  = np.concatenate((row_F,  [0,       0,      N_total,    N_total]))
-        col_F  = np.concatenate((col_F,  [0,       Nz+Ng,  N_total,    Ng]))
-        data_F = np.concatenate((data_F, [1.0,    -1.0,     1.0,      -1.0     ]))
-        M_F = coo_matrix((data_F, (row_F, col_F)), shape= (N_total + 1, N_total + 1)).tocsr()
+        row_F  = range(self.Nz+1)
+        col_F  = range(self.Nz+1)
+        data_F = 1.0 / dt + sigma_half/self.eps**2
+        M_F = sparse.coo_matrix((data_F, (row_F, col_F)), shape= (self.Nz + 1, self.Nz + 1)).tocsr()
 
         " Construct D_F"
         #================================
         # Construct the sparse derivative matrix D_F for the flux equation.
         #================================
-        row_D   = np.tile(int_face,2)
-        col_D   = np.concatenate((int_face-1, int_face))
-        data_D  = inv_eps_dz*np.concatenate((-Edd[int_face-1], Edd[int_face]))
-        D_F = coo_matrix((data_D, (row_D, col_D)), shape=(N_total + 1, N_total)).tocsr()
-        " Construct dB"
-        row_dB  = int_cell
-        col_dB  = int_cell
-        data_dB = 4*sigma_T[int_cell]*T[int_cell]**3/self.eps**2
-        dB = coo_matrix((data_dB, (row_dB, col_dB)), shape=(N_total, N_total)).tocsr()
-        "Construct dB_P"
-        row_dB_P  = np.concatenate((row_dB, [0, N_total-1]))
-        col_dB_P  = np.concatenate((col_dB, [0, N_total-1]))
-        data_dB_P = self.Cv/dt+ data_dB 
-        data_dB_P = np.concatenate((data_dB_P,[1.0,1.0]))
-        dB_P = coo_matrix((data_dB_P, (row_dB_P, col_dB_P)), shape=(N_total, N_total)).tocsr()
-        return M_E, M_F, M_T, D_F, dB, dB_P
+        " Construct D_F"
+        idz_face = np.arange(self.Nz + 1)
+        col_Dp1  = (idz_face - 1) % self.Nz
+        col_Dp2  = (idz_face    ) % self.Nz
+        row_D    = np.tile(idz_face, 2)
+        col_D    = np.concatenate((col_Dp1, col_Dp2))
+        data_D   = inv_eps_dz * np.concatenate((-Edd[col_Dp1], Edd[col_Dp2]))
+        D_F      = sparse.coo_matrix((data_D, (row_D, col_D)), shape=(self.Nz + 1, self.Nz)).tocsr()
+        return M_E, M_F, M_T, D_F
     
-    def compute_Schur_Complement(self,Edd,T,dt):
-        M_E, M_F, M_T, D_F, dB, dB_P = self.construct_sparse_blocks(Edd,T,dt)
-        S = M_E-self.D_E*(inv(M_F))*D_F-dB*inv(dB_P)*M_T
-        return S
+    def construct_sparse_dB(self, T_prev, T_0, dt):
+        """
+        dB: Matrix for the linearized temperature terms in the energy equation.
+        dB_P: Matrix for the linearized temperature terms in the flux equation.
+
+        """
+        sigma_T_prev  = self.sigma(T_prev)
+        sigma_T       = sigma_T_prev[self.mesh.idz_int_cell]    #Extracting values at the cell interiors
+        
+        " Construct dB"
+        row_dB  = range(self.Nz)
+        col_dB  = range(self.Nz)
+        data_dB = 4*sigma_T*T_0**3/self.eps**2
+        dB = sparse.coo_matrix((data_dB, (row_dB, col_dB)), shape=(self.Nz, self.Nz)).tocsr()
+        "Construct dB_P"
+        data_dB_P = self.Cv/dt+ data_dB 
+        dB_P = sparse.coo_matrix((data_dB_P, (row_dB, col_dB)), shape=(self.Nz, self.Nz)).tocsr()
+        return  dB, dB_P
+    
+    def compute_Schur_Complement(self, M_E, M_F, M_T, D_F, dB, dB_P):
+        
+        # Invert diagonals efficiently
+        M_F_inv = sparse.diags(1.0 / M_F.diagonal(), format='csr')
+        dB_P_inv = sparse.diags(1.0 / dB_P.diagonal(), format='csr')
+        
+        # Matrix multiplication using @
+        term1 = self.D_E @ M_F_inv @ D_F
+        term2 = dB @ dB_P_inv @ M_T
+        
+        S = M_E - term1 - term2
+        return S # Returns Schur complement.
+    
+    def compute_source(self, E, F, T,dt):
+        # Compute the source term for the energy equation       
+        q_E = E/dt 
+        q_F = F/dt
+        q_T = self.Cv*T/dt 
+        return q_E, q_F, q_T
+    
+    def solve_T(self, M_T, E_next, T_prev, dt):
+        rhs = M_T @ E_next + self.Cv * T_prev / dt
+        equation = lambda T: self.Cv*T/dt + self.sigma(T)*T**4/self.eps**2 - rhs
+        T_next = fsolve(equation, T_prev)
+        return T_next
+    
+    def moment_temp_iteration(self, M_E, M_F, M_T, D_F, T_0,E_prev, F_prev, T_prev, dt):
+        dB, dB_P = self.construct_sparse_dB(T_prev, T_0, dt)
+        # Extract interior values for E, F, and T at the current time step
+        E = E_prev[self.mesh.idz_int_cell]
+        F = F_prev[self.mesh.idz_int_faces]
+        T = T_prev[self.mesh.idz_int_cell]
+        # Invert diagonals once
+        M_F_inv  = sparse.diags(1.0 / M_F.diagonal(),  format='csr')
+        dB_P_inv = sparse.diags(1.0 / dB_P.diagonal(), format='csr')
+    
+        q_E, q_F, q_T = self.compute_source(E, F, T, dt) #Computes the source term.
+    
+        S   = M_E - self.D_E @ M_F_inv @ D_F - dB @ dB_P_inv @ M_T   # This is the Schur complement.
+        rhs = (q_E+self.sigma(T)*T_0**4/self.eps**2) - self.D_E @ M_F_inv @ q_F - dB @ dB_P_inv @ (q_T-(self.Cv*T_0/dt+self.sigma(T)*T_0**4/self.eps**2))   # RHS of the Schur complement.
+    
+        E_next = spsolve(S, rhs)
+        F_next = M_F_inv @ (q_F - D_F @ E_next)
+        T_next = self.solve_T(M_T, E_next, T_0, dt)
+        return E_next, F_next, T_next
+
+    def Backward_Euler_moment_temperature(self, Edd_prev, T_prev, E_prev, F_prev, dt):
+        """
+        Evolve the moment-temperature system using a
+        fully implict scheme (Backward Euler) for one time step.
+        
+        @Parameters: 
+        Edd_prev: Lagged Eddington factor at the previous time step.
+        T_prev: Temperature at the previous time step.
+        E_prev: Energy at the previous time step.
+        F_prev: Flux at the previous time step.
+        dt: Time step size.
+        """
+        # For the first iteration, we can use the previous time step values as the initial guess.
+
+        E_0 = E_prev[self.mesh.idz_int_cell]
+        F_0 = F_prev[self.mesh.idz_int_faces]
+        T_0 = T_prev[self.mesh.idz_int_cell]
+
+        # Construt the sparse matrices M_E, M_F, M_T, D_F based on the lagged Eddington factor and temperature.
+        M_E, M_F, M_T, D_F = self.construct_sparse_M_D(Edd_prev, T_prev, dt)
+
+        # Perform the nonlinear iteration to solve for E_next, F_next, and T_next.
+        while (True):
+            E_new, F_new, T_new = self.moment_temp_iteration(M_E, M_F, M_T, D_F, T_0 , E_prev,F_prev, T_prev,dt)
+            # Check for convergence using the L2 norm of the difference between successive iterates.
+            E_error   = self.staggered_fv.L2_norm_center(E_new - E_0)
+            T_error   = self.staggered_fv.L2_norm_center(T_new - T_0)
+
+            Indicator = np.sqrt(E_error**2 + T_error**2)  
+    
+
+            if Indicator < self.nonliner_solver_tol:
+                break
+
+            # Update the previous iterates for the next iteration.
+            E_0 = E_new
+            F_0 = F_new 
+            T_0 = T_new
+
+        E_next = np.zeros_like(E_prev)
+        F_next = np.zeros_like(F_prev)
+        T_next = np.zeros_like(T_prev)
+        
+        E_next[self.mesh.idz_int_cell] = E_new
+        F_next[self.mesh.idz_int_faces] = F_new
+        T_next[self.mesh.idz_int_cell] = T_new
+
+        self.staggered_fv.Enforce_Periodic_BC_cell(E_next)
+        self.staggered_fv.Enforce_Periodic_BC_face(F_next)
+        self.staggered_fv.Enforce_Periodic_BC_cell(T_next)
+        return E_next, F_next, T_next

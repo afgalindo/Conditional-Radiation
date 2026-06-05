@@ -53,10 +53,7 @@ class StaggeredFV:
         c_idz = self.idz_int_cell
         dVdz  = (V[c_idz+1]-V[c_idz])/self.dz# Compute derivate of the flux F at the cell centers.
         return dVdz
-    #===================================================
-    def Eddington_Factor_Periodic(self,rho):
-        weights = self.quadrature.w*self.quadrature.mu**2
-        return weights @ rho
+
     #------------------------------------------------------------
     def Compute_Residual_Er(self, Er, F, epsilon):
         "Calculates the residual for the energy at the cell centers."
@@ -140,10 +137,7 @@ class StaggeredFV:
         for i in c_idz:
             Er_next[i], T_next[i] = self.algebraic_solver(Er[i],T[i],sigma_T[i],eps, Cv, dt)
         return Er_next, T_next
-    #==================================================
-    # What goes below is for the Moment-Temperature system,
-    # That will be solved Fully Implicitly, thus we have to solver
-    # For F
+
     #==================================================
     def Alg_Equations_Moment_Temp(self,x,y,z,Er, F,T_n,sig,sig_half,eps,Cv,dt):
         # x for Er
@@ -164,3 +158,11 @@ class StaggeredFV:
         sol = root(equations, x0)
         # sol.x contains the resulting array [Er_new, T_new]
         return sol.x[0], sol.x[1]
+    #==================================================
+    # Computes the L2 norm of a quantity defined at the cell centers.
+    # This will be used to compute the stopping criterion for the nonlinear 
+    # solvers.
+    #==================================================
+    def L2_norm_center(self, V):
+        norm = np.sqrt(np.sum(V**2))*self.dz
+        return norm

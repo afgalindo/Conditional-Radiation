@@ -2,7 +2,8 @@ import numpy as np
 import os
 from Mesh import Mesh
 from StaggeredFV import StaggeredFV 
-from TimeIntegration import TimeIntegration
+#from TimeIntegration import TimeIntegration
+from TimeIntegration_Implicit import TimeIntegration_Implicit
 # This class has the solver for the P1 model of radiation transport.
 # Solver for the P1 model radiation transport. 
 # Using Staggered Finite-Volume method for spatial discretization.
@@ -29,7 +30,8 @@ class Kinetic:
         #----------------------------------------------
         self.Edd                = np.zeros_like(self.Er)
         self.moments_rho        = np.zeros((2,len(self.Er)))
-        self.time_integration   = TimeIntegration(self.quadrature,self.mesh, self.staggered_fv, self.epsilon, self.Cv, self.T_incoming,self.sigma)
+        #self.time_integration   = TimeIntegration(self.quadrature,self.mesh, self.staggered_fv, self.epsilon, self.Cv, self.T_incoming,self.sigma)
+        self.time_integration   = TimeIntegration_Implicit(self.quadrature,self.mesh, self.staggered_fv, self.epsilon, self.Cv, self.T_incoming,self.sigma)
         self.Final_Time         = Final_Time
         self.current_time       = 0.0 
 
@@ -46,19 +48,24 @@ class Kinetic:
         T    = self.staggered_fv.Interpolate_In_Cell(T_0)
         T[0] = self.T_incoming
         return rho, Er, F, T
-
+    #===================================================
+    def Eddington_Factor_Periodic(self,rho):
+        weights = self.quadrature.w*self.quadrature.mu**2
+        return weights @ rho
+    
     def solve(self):
         while self.current_time < self.Final_Time:
             dt = self.time_integration.compute_dt(self.current_time, self.Final_Time)
-            self.Edd = self.staggered_fv.Eddington_Factor_Periodic(self.rho)
-            Edd= 1.0/3.0
+            self.Edd = self.Eddington_Factor_Periodic(self.rho)
+            #Edd= 1.0/3.0
             self.rho   = self.time_integration.Semi_Lagrangian_Evol(self.rho, self.Edd, self.Er, self.F, self.T ,dt)
             #self.rho   = self.time_integration.Semi_Lagrangian_Evol_Artificial(self.rho,self.current_time ,dt)
             #self.rho = self.time_integration.Semi_Lagrangian_Evol_Even_More_Artificial(self.rho,self.current_time,dt)
             # Compute moments to check conservation strategy
             #self.moments_rho = self.quadrature.Compute_Moments(self.rho)
             #self.Edd = self.staggered_fv.Eddington_Factor_Artificial(self.current_time)
-            self.Er, self.F, self.T = self.time_integration.compute_IMEX(self.Edd, self.Er, self.F, self.T,dt)
+            #self.Er, self.F, self.T = self.time_integration.compute_IMEX(self.Edd, self.Er, self.F, self.T, dt)
+            self.Er, self.F, self.T = self.time_integration.Backward_Euler_moment_temperature(self.Edd, self.T, self.Er, self.F, dt)
             self.current_time += dt
             print(f"Current time: {self.current_time:.4f}")        
     def save_results(self, folder="Data"):

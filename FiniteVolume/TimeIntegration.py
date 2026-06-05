@@ -19,7 +19,7 @@ class TimeIntegration:
     def compute_dt(self, current_time, Time):
        # Warning: with the 1/eps^2 scaling in your residuals, 
        # you may need an even smaller CFL (e.g., cfl * eps**2)  
-       dt = 0.00000001*self.dz**2
+       dt = 0.00001*self.dz**2
        if current_time + dt > Time:
            dt = Time - current_time
        return dt
@@ -128,45 +128,3 @@ class TimeIntegration:
         #self.staggered_fv.Enforce_MW_BC(Er_next,F_next,self.T_in)
         return Er_next, F_next, T_next
     
-    # Here we are going to implement first a Backward Euler method for 
-    # the moment-temperature system, given the Eddinton factor Edd.
-    # The parameters are the previous Eddington factor, 
-    def Bacward_Euler_Moment_Temp(self, Edd, Er, F, T, dt):
-        #====================================
-        # Compute average oppacity 
-        #=====================================
-        sigma_T       = self.sigma(T)
-        sigma_half    = 0.5*(sigma_T[:-1]+sigma_T[1:])
-        #=====================================
-        # Evolve Er, F and T
-        #=====================================
-        Er_next, F_next, T_next = self.staggered_fv.Fully_Implicit_Moment_Temperature(Er,T,sigma_T, sigma_half,dt,self.eps,self.Cv)
-        #=====================================
-        # Enforce BOundary conditions
-        #=====================================
-        self.staggered_fv.Enforce_Periodic_BC_cell(Er_next)
-        self.staggered_fv.Enforce_Periodic_BC_cell(T_next)
-        self.staggered_fv.Enforce_Periodic_BC_face(F_next)
-        return Er_next, F_next, T_next
-    
-    def Implicit_Mid_Point_Moment_Temp(self, Edd, Er, F, T, dt):
-        #=====================================
-        # Evolve Er, F and T
-        #=====================================
-        Er_half, F_half, T_half = self.Bacward_Euler_Moment_Temp(Edd, Er, F, T, 0.5*dt)
-        #=====================================
-        # Final Step
-        #=====================================
-        Er_next = 2.0*Er_half- Er
-        F_next  = 2.0*F_half - F
-        T_next  = 2.0*T_half - T    
-        #=====================================
-        # Enforce BOundary conditions
-        #=====================================
-        # For now periodic
-        #======================================
-        self.staggered_fv.Enforce_Periodic_BC_cell(Er_next)
-        self.staggered_fv.Enforce_Periodic_BC_cell(T_next)
-        self.staggered_fv.Enforce_Periodic_BC_face(F_next)
-
-        return Er_next, F_next, T_next
