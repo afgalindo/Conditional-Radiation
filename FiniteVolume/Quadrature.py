@@ -50,3 +50,8 @@ class Quadrature:
         """
         return self.Proj @ dL
     
+    #Computes Eddington Factor.
+    #===================================================
+    def Eddington_Factor_Periodic(self,rho):
+        weights = self.w*self.mu**2
+        return weights @ rho

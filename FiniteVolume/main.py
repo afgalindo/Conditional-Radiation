@@ -4,7 +4,6 @@ from Quadrature import Quadrature
 from Mesh import Mesh 
 from Kinetic import Kinetic
 from Output import Output
-
 # Datum for solving the problem 
 # Initial data and exact solutions (For testing only we have the exact solutions)
 # Exact intensity data
@@ -12,6 +11,7 @@ def exact_I(z,mu,t):
     return 1+0.2*np.sin(z-mu*t)
 # Energy density data
 def exact_Er(z, t):
+    #value = np.cos(t/np.sqrt(3))*np.cos(z)
     value=0.0
     if t==0:
         value=2.0+0.4*np.sin(z)
@@ -25,7 +25,7 @@ def initial_Er(z):
     #return exact_Er(z, 0.0)
 # Flux data
 def exact_F(z,t):   
-    value = 0.0 
+    #value = 0.0 
     if t==0:
         value=np.zeros_like(z)
     else:
@@ -46,24 +46,24 @@ def initial_rho(z,mu):
 
 # Temperature data
 def initial_T(z):
-    return np.ones_like(z) #*1.6667*10**(-1) # Initial temperature is 1 everywhere.
+    return np.ones_like(z)*1.6667*10**(-1) # Initial temperature is 1 everywhere.
 # Physics parameters
 def sigma(t):
     return np.zeros_like(t) # Opacity is zero for testing purposes.
-    #return 1.0/t**3 # Opacity .
+    #return 1.0/t**3 # Opacity for Marshak wave problem.
 if __name__ == "__main__":
     # Final time of the simulation
     Final_Time = 1.0
     # Physical parameters
-    epsilon    = 1.0
-    Cv         = 10.0**6#29.630/10.0
+    epsilon    = 1.0#1.6785#
+    Cv         = 29.630/10.0
     T_incoming = 1.0
     # Phase space parameters
-    N_mu       = 5         # Number of discrete ordinates.
+    N_mu       = 20       # Number of discrete ordinates.
     # Mesh parameters
     z_min      = 0.0       #Left boundary interval
     z_max      = 2.0*np.pi    #Right boundary interval
-    Nz         = 100       #Number of cells
+    Nz         = 1000       #Number of cells
     Ng         = 1         # Number of ghost cells on each side of the domain
     # QUadrature class
     quadrature = Quadrature(N_mu)
@@ -77,17 +77,17 @@ if __name__ == "__main__":
     output     = Output(kinetic, exact_rho,exact_Er, exact_F)
     #output.temperature_plot_test()
     #output.plot_rho_subplots()
-    #output.plot_data()
+    output.plot_data()
     #output.plot_error_rho()
-   # output.plot_moments_rho()
+    #output.plot_moments_rho()
     #Calculate errors
     error_rho, error_Er, error_F = output.compute_errors()
 
     print(f"Error Er: {error_Er:.16e}")
     print(f"Error F : {error_F:.16e}")
-    print("\nErrors for rho across mu directions:")
-    print("-" * 45)
-    for m, err in enumerate(error_rho):
-        mu_val = quadrature.mu[m]
-        print(f"mu = {mu_val:10.6f} | Error: {err:.16e}")
-    print("-" * 45)
+    # print("\nErrors for rho across mu directions:")
+    # print("-" * 45)
+    # for m, err in enumerate(error_rho):
+    #     mu_val = quadrature.mu[m]
+    #     print(f"mu = {mu_val:10.6f} | Error: {err:.16e}")
+    # print("-" * 45)

@@ -2,6 +2,7 @@ import numpy as np
 import os
 from Mesh import Mesh
 from StaggeredFV import StaggeredFV 
+from timeit import default_timer as timer
 #from TimeIntegration import TimeIntegration
 from TimeIntegration_Implicit import TimeIntegration_Implicit
 # This class has the solver for the P1 model of radiation transport.
@@ -48,26 +49,23 @@ class Kinetic:
         T    = self.staggered_fv.Interpolate_In_Cell(T_0)
         T[0] = self.T_incoming
         return rho, Er, F, T
-    #===================================================
-    def Eddington_Factor_Periodic(self,rho):
-        weights = self.quadrature.w*self.quadrature.mu**2
-        return weights @ rho
-    
+
+    #--------------------------------------------------    
     def solve(self):
+        start = timer()
         while self.current_time < self.Final_Time:
             dt = self.time_integration.compute_dt(self.current_time, self.Final_Time)
-            self.Edd = self.Eddington_Factor_Periodic(self.rho)
-            #Edd= 1.0/3.0
-            self.rho   = self.time_integration.Semi_Lagrangian_Evol(self.rho, self.Edd, self.Er, self.F, self.T ,dt)
-            #self.rho   = self.time_integration.Semi_Lagrangian_Evol_Artificial(self.rho,self.current_time ,dt)
-            #self.rho = self.time_integration.Semi_Lagrangian_Evol_Even_More_Artificial(self.rho,self.current_time,dt)
-            # Compute moments to check conservation strategy
-            #self.moments_rho = self.quadrature.Compute_Moments(self.rho)
-            #self.Edd = self.staggered_fv.Eddington_Factor_Artificial(self.current_time)
-            #self.Er, self.F, self.T = self.time_integration.compute_IMEX(self.Edd, self.Er, self.F, self.T, dt)
+            self.Edd = self.quadrature.Eddington_Factor_Periodic(self.rho)
+            self.rho   = self.time_integration.Semi_Lagrangian_Evol(self.rho, self.Edd, self.Er, self.F, self.T ,dt) # Update rho using the semi-Lagrangian method. We can use a larger time step for the evolution of rho since it is not stiff.
+            self.Edd = self.quadrature.Eddington_Factor_Periodic(self.rho) # Update Eddington factor after updating rho.         
+            
             self.Er, self.F, self.T = self.time_integration.Backward_Euler_moment_temperature(self.Edd, self.T, self.Er, self.F, dt)
+            #self.Er, self.F, self.T = self.time_integration.Implicit_midpoint(self.Edd, self.T, self.Er, self.F, dt)
+            
             self.current_time += dt
-            print(f"Current time: {self.current_time:.4f}")        
+            print(f"Current time: {self.current_time:.4f}") 
+        end = timer()
+        print(f"Simulation completed in {end - start:.2f} seconds.")      
     def save_results(self, folder="Data"):
         """Saves Er and T to separate text files with Final_Time in the filename."""
         if not os.path.exists(folder):

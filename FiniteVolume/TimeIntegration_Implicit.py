@@ -1,7 +1,9 @@
 import numpy as np
 from scipy import sparse
 from scipy.optimize import fsolve
+from scipy.optimize import newton
 from scipy.sparse.linalg import spsolve
+#import pyamg
 #For now we are going to implement a fully implicit scheme (Backward Euler) for 
 #the moment-temperature system, given lagged Eddington factor Edd and the Temperaturature.
 
@@ -24,11 +26,11 @@ class TimeIntegration_Implicit:
         self.D_E           = None  # Derivative matrix for the energy equation.  
         self.construct_D_E() # Constructs the derivative matrix for the energy equation.
         # Tolerance for nonlinear solvers
-        self.nonliner_solver_tol = 1e-6
+        self.nonlinear_solver_tol = 1e-10
     def compute_dt(self, current_time, Time):
        # Warning: with the 1/eps^2 scaling in your residuals, 
        # you may need an even smaller CFL (e.g., cfl * eps**2)  
-       dt = 0.1*self.dz**2
+       dt = 0.005#0.1*self.dz**2
        if current_time + dt > Time:
            dt = Time - current_time
        return dt
@@ -206,13 +208,17 @@ class TimeIntegration_Implicit:
         q_F = F/dt
         q_T = self.Cv*T/dt 
         return q_E, q_F, q_T
-    
-    def solve_T(self, M_T, E_next, T_prev, dt):
-        rhs = M_T @ E_next + self.Cv * T_prev / dt
-        equation = lambda T: self.Cv*T/dt + self.sigma(T)*T**4/self.eps**2 - rhs
-        T_next = fsolve(equation, T_prev)
-        return T_next
-    
+
+    def solve_T(self, M_T, E_next, T_prev, T_0, dt):
+        sigma_T = self.sigma(T_prev)
+        rhs     = M_T @ E_next + self.Cv * T_prev / dt
+
+        equation = lambda T: self.Cv * T / dt + sigma_T * T**4 / self.eps**2 - rhs
+        jacobian = lambda T: self.Cv / dt + 4 * sigma_T * T**3 / self.eps**2
+
+        T_next = newton(equation, T_0, fprime=jacobian, tol=self.nonlinear_solver_tol)
+        return T_next    
+
     def moment_temp_iteration(self, M_E, M_F, M_T, D_F, T_0,E_prev, F_prev, T_prev, dt):
         dB, dB_P = self.construct_sparse_dB(T_prev, T_0, dt)
         # Extract interior values for E, F, and T at the current time step
@@ -226,11 +232,15 @@ class TimeIntegration_Implicit:
         q_E, q_F, q_T = self.compute_source(E, F, T, dt) #Computes the source term.
     
         S   = M_E - self.D_E @ M_F_inv @ D_F - dB @ dB_P_inv @ M_T   # This is the Schur complement.
-        rhs = (q_E+self.sigma(T)*T_0**4/self.eps**2) - self.D_E @ M_F_inv @ q_F - dB @ dB_P_inv @ (q_T-(self.Cv*T_0/dt+self.sigma(T)*T_0**4/self.eps**2))   # RHS of the Schur complement.
+        sigma_T   = self.sigma(T)
+        rhs = (q_E+sigma_T*T_0**4/self.eps**2) - self.D_E @ M_F_inv @ q_F - dB @ dB_P_inv @ (q_T-(self.Cv*T_0/dt+sigma_T*T_0**4/self.eps**2))   # RHS of the Schur complement.
     
         E_next = spsolve(S, rhs)
+        #ml = pyamg.ruge_stuben_solver(S) # Construct the multigrid hierarchy for the Schur complement.
+        #print(ml) # Print hierarchy information for the Schur complement solver.
+        #E_next = ml.solve(rhs, tol=1e-8, accel='cg') # Solve for E_next using the multigrid solver.
         F_next = M_F_inv @ (q_F - D_F @ E_next)
-        T_next = self.solve_T(M_T, E_next, T_0, dt)
+        T_next = self.solve_T(M_T, E_next, T,T_0, dt)
         return E_next, F_next, T_next
 
     def Backward_Euler_moment_temperature(self, Edd_prev, T_prev, E_prev, F_prev, dt):
@@ -262,9 +272,9 @@ class TimeIntegration_Implicit:
             T_error   = self.staggered_fv.L2_norm_center(T_new - T_0)
 
             Indicator = np.sqrt(E_error**2 + T_error**2)  
-    
+            #print(f"Nonlinear iteration indicator: {Indicator:.2e}")
 
-            if Indicator < self.nonliner_solver_tol:
+            if Indicator < self.nonlinear_solver_tol:
                 break
 
             # Update the previous iterates for the next iteration.
@@ -284,3 +294,22 @@ class TimeIntegration_Implicit:
         self.staggered_fv.Enforce_Periodic_BC_face(F_next)
         self.staggered_fv.Enforce_Periodic_BC_cell(T_next)
         return E_next, F_next, T_next
+
+    # I wanna make sure this is useful.
+    def Implicit_midpoint(self, Edd_prev, T_prev, E_prev, F_prev, dt):
+        "Implicit midpoint method for second-order accuracy in time. It requires two backward Euler steps."
+        dt_half = dt/2.0
+        E_half, F_half, T_half = self.Backward_Euler_moment_temperature(Edd_prev, T_prev, E_prev, F_prev, dt_half)
+
+        E_next = 2.0*E_half - E_prev
+        F_next = 2.0*F_half - F_prev
+        T_next = 2.0*T_half - T_prev
+        return E_next, F_next, T_next
+    
+    # Iterative solver for the fully implicit scheme.
+    # Solves explicitly for rho using the Semi-Lagrangian method,
+    # and a guess of Er, F and T.
+    # Then updates Er, F and T using the moment-temperature iteration, and repeats until convergence.
+    def Iterative_Implicit_Solver_BE(self, rho_prev, E_prev, F_prev, T_prev,dt):
+        # Compute Eddington Factor
+        return rho_next, E_next, F_next, T_next
