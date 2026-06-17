@@ -19,9 +19,9 @@ def exact_Er(z, t):
         value=2.0+0.4*np.sin(z)*np.sin(t)/t
     return value
 def initial_Er(z):
-    return exact_Er(z,0)
+    #return exact_Er(z,0)
     #return np.ones_like(z)*7.716111*10**(-16)
-    #return 1+0.2*np.sin(2*np.pi*z)
+    return 1+0.2*np.sin(2*np.pi*z)
     #return exact_Er(z, 0.0)
 # Flux data
 def exact_F(z,t):   
@@ -33,38 +33,37 @@ def exact_F(z,t):
     return value
     #return np.sin(t/np.sqrt(3))*np.sin(z)/np.sqrt(3) # Only for tests.
 def initial_F(z):
-    #return np.zeros_like(z) # Initial flux is zero everywhere.
-    return exact_F(z,0.0)
+    return np.zeros_like(z) # Initial flux is zero everywhere.
+    #return exact_F(z,0.0)
 # Conditional distribution data
 def exact_rho(z, mu, t):
     #return exact_I(z,mu,t)
     return (exact_I(z, mu, t)-1.5*mu*exact_F(z,t))/exact_Er(z,t)
 
 def initial_rho(z,mu):
-    #return 0.5
-    return exact_rho(z, mu, 0.0)
+    return 0.5
+    #return exact_rho(z, mu, 0.0)
 
 # Temperature data
 def initial_T(z):
-    return np.ones_like(z)*1.6667*10**(-1) # Initial temperature is 1 everywhere.
+    return np.ones_like(z)#*1.6667*10**(-1) # Initial temperature is 1 everywhere.
 # Physics parameters
 def sigma(t):
-    return np.zeros_like(t) # Opacity is zero for testing purposes.
+    return np.ones_like(t) # Opacity is zero for testing purposes.
     #return 1.0/t**3 # Opacity for Marshak wave problem.
 if __name__ == "__main__":
     # Final time of the simulation
-    Final_Time = 1.0
+    Final_Time = 100.0
     # Physical parameters
     epsilon    = 1.0#1.6785#
-    Cv         = 29.630/10.0
+    Cv         = 10**6
     T_incoming = 1.0
     # Phase space parameters
     N_mu       = 20       # Number of discrete ordinates.
     # Mesh parameters
     z_min      = 0.0       #Left boundary interval
-    z_max      = 2.0*np.pi    #Right boundary interval
+    z_max      = 1.0#2.0*np.pi    #Right boundary interval
     Nz         = 100       #Number of cells
-    Ng         = 1         # Number of ghost cells on each side of the domain
     # QUadrature class
     quadrature = Quadrature(N_mu)
     # Construct the mesh class
@@ -75,15 +74,15 @@ if __name__ == "__main__":
     kinetic.solve()
     #kinetic.save_results() # Save the results to a text file.
     output     = Output(kinetic, exact_rho,exact_Er, exact_F)
-    #output.temperature_plot_test()
+    output.temperature_plot_test()
     #output.plot_rho_subplots()
-    output.plot_data()
+    #output.plot_data()
     #output.plot_error_rho()
     #output.plot_moments_rho()
     #Calculate errors
-    error_rho, error_Er = output.compute_errors()
+    #error_rho, error_Er = output.compute_errors()
 
-    print(f"Error Er: {error_Er:.16e}")
+    #print(f"Error Er: {error_Er:.16e}")
     # print("\nErrors for rho across mu directions:")
     # print("-" * 45)
     # for m, err in enumerate(error_rho):

@@ -31,7 +31,7 @@ class TimeIntegration_Implicit:
     def compute_dt(self, current_time, Time):
        # Warning: with the 1/eps^2 scaling in your residuals, 
        # you may need an even smaller CFL (e.g., cfl * eps**2)  
-       dt = 0.01*self.dz**2
+       dt = 0.1*self.dz
        if current_time + dt > Time:
            dt = Time - current_time
        return dt
@@ -204,14 +204,14 @@ class TimeIntegration_Implicit:
 
         T_next = newton(equation, T_0, fprime=jacobian, tol=self.nonlinear_solver_tol)
         return T_next    
-
-    def moment_temp_iteration(self, M_E, M_F, M_T, D_F, T_0,E_prev, F_prev, T_prev, dt):
+    # The sources have to be given. 
+    def moment_temp_iteration(self, M_E, M_F, M_T, D_F, T_0,E_prev, F_prev, T_prev, q_E, q_F, q_T,dt):
         dB, dB_P = self.construct_sparse_dB(T_prev, T_0, dt)
         # Invert diagonals once
         M_F_inv  = sparse.diags(1.0 / M_F.diagonal(),  format='csr')
         dB_P_inv = sparse.diags(1.0 / dB_P.diagonal(), format='csr')
     
-        q_E, q_F, q_T = self.compute_source(E_prev, F_prev, T_prev, dt) #Computes the source term.
+        #q_E, q_F, q_T = self.compute_source(E_prev, F_prev, T_prev, dt) #Computes the source term.
     
         S   = M_E - self.D_E @ M_F_inv @ D_F - dB @ dB_P_inv @ M_T   # This is the Schur complement.
         sigma_T   = self.sigma(T_prev)
@@ -222,7 +222,7 @@ class TimeIntegration_Implicit:
         T_next = self.solve_T(M_T, E_next, T_prev,T_0, dt)
         return E_next, F_next, T_next
 
-    def Backward_Euler_moment_temperature(self, Edd_prev, T_prev, E_prev, F_prev, dt):
+    def Backward_Euler_moment_temperature(self, Edd_prev, T_prev, E_prev, F_prev, q_E, q_F, q_T,dt):
         """
         Evolve the moment-temperature system using a
         fully implict scheme (Backward Euler) for one time step.
@@ -243,7 +243,7 @@ class TimeIntegration_Implicit:
 
         # Perform the nonlinear iteration to solve for E_next, F_next, and T_next.
         while (True):
-            E_new, F_new, T_new = self.moment_temp_iteration(M_E, M_F, M_T, D_F, T_0 , E_prev,F_prev, T_prev,dt)
+            E_new, F_new, T_new = self.moment_temp_iteration(M_E, M_F, M_T, D_F, T_0 , E_prev,F_prev, T_prev,q_E, q_F, q_T, dt)
             # Check for convergence using the L2 norm of the difference between successive iterates.
             E_error   = self.staggered_fv.L2_norm_center(E_new - E_0)
             T_error   = self.staggered_fv.L2_norm_center(T_new - T_0)
@@ -264,3 +264,42 @@ class TimeIntegration_Implicit:
 
         return E_next, F_next, T_next
 
+        # Implicit solve SL method
+    # sig_ lag is the lagged oppacity at time $n$ # Put it back again later.
+    def Semi_Lagrangian_Implicit(self, rho, Edd, Er, F, T ,dt):
+        """
+        Solves rho_t + mu*rho_z = Source. Implicitly.
+        Note: This is for periodic BC.
+        rho: matrix of shape (N_mu, N_cells + 2*Ng)
+        """
+        rho_next = np.zeros_like(rho)
+        rho_     = np.zeros_like(rho) # The values of rho at the departure point.
+        L                 = self.mesh.interval_length
+        # We want to update the interior cells
+        z_cell            = self.mesh.z_cell
+        z_face            = self.mesh.z_face
+        # Computing quantities to compute the Source term.
+        dErdz             = self.staggered_fv.grad_int(Er)
+        dEdd_Erdz         = self.staggered_fv.grad_int(Edd*Er)
+        dFdz              = self.staggered_fv.grad_face(F)          
+        sig_       = self.sigma(T)
+        dErdz_     = np.interp(z_cell, z_face,dErdz)
+        dEdd_Erdz_ = np.interp(z_cell, z_face,dEdd_Erdz)
+        # Useful value here
+        Er_tim_eps= self.eps*Er
+        for m in range(self.N_mu):
+            # Velocity is mu[m] / epsilon (if you are solving the epsilon-scaled eqn)
+            velocity = self.mu[m] / self.eps 
+            z_departure = (z_cell- velocity * dt) % L # This assumes that the left point is zero.
+            # 3. Interpolate from the old rho at z_star
+            # We use the full z_cell and the row rho[m,:] to interpolate
+            rho_[m, :] =  np.interp(z_departure, self.z_cell_ext, np.take(rho[m,:],self.idz,mode= "wrap")) # Periodic Extension
+            
+            Sigma_1 = ((dFdz-self.mu[m]*dErdz_)-sig_*T**4/self.eps)/Er_tim_eps
+            Sigma_2 = (0.5*sig_*T**4/self.eps+1.5*self.mu[m]*(dEdd_Erdz_-self.mu[m]*dFdz))/Er_tim_eps
+            
+            rho_next[m,:]= (rho_[m, :]+dt*Sigma_2)/(1.0-dt*Sigma_1)
+       
+        # Conservation of invariants here.
+        rho_next = self.Invariance_Conservation(rho_next,rho)
+        return rho_next
