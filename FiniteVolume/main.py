@@ -63,12 +63,12 @@ if __name__ == "__main__":
     # Mesh parameters
     z_min      = 0.0       #Left boundary interval
     z_max      = 2.0*np.pi    #Right boundary interval
-    Nz         = 1000       #Number of cells
+    Nz         = 100       #Number of cells
     Ng         = 1         # Number of ghost cells on each side of the domain
     # QUadrature class
     quadrature = Quadrature(N_mu)
     # Construct the mesh class
-    mesh       = Mesh(z_min, z_max, Nz, Ng)
+    mesh       = Mesh(z_min, z_max, Nz)
     # Construct the kinetic class which solves the problem.
     kinetic    = Kinetic(quadrature, mesh, epsilon, Cv, T_incoming,sigma, initial_rho, initial_Er, initial_F, initial_T, Final_Time)
     # Solve the problem
@@ -81,10 +81,9 @@ if __name__ == "__main__":
     #output.plot_error_rho()
     #output.plot_moments_rho()
     #Calculate errors
-    error_rho, error_Er, error_F = output.compute_errors()
+    error_rho, error_Er = output.compute_errors()
 
     print(f"Error Er: {error_Er:.16e}")
-    print(f"Error F : {error_F:.16e}")
     # print("\nErrors for rho across mu directions:")
     # print("-" * 45)
     # for m, err in enumerate(error_rho):

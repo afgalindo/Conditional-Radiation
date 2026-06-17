@@ -27,7 +27,7 @@ class TimeIntegration_Implicit:
     def compute_dt(self, current_time, Time):
        # Warning: with the 1/eps^2 scaling in your residuals, 
        # you may need an even smaller CFL (e.g., cfl * eps**2)  
-       dt = 0.005#0.1*self.dz**2
+       dt = 0.1*self.dz
        if current_time + dt > Time:
            dt = Time - current_time
        return dt

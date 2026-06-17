@@ -23,29 +23,21 @@ class Output:
         self.quadrature    = kinetic.quadrature  # quadrature class
         self.mu            = self.quadrature.mu
         self.mesh          = kinetic.mesh  # Mesh class
-        self.idz_int_cell  = self.mesh.idz_int_cell
-        self.idz_int_faces = self.mesh.idz_int_faces
-        self.z_cell_int    = self.mesh.z_cell[self.idz_int_cell] # Interior cell values of the mesh. Used to plot Er
-        self.z_face_int    = self.mesh.z_face[self.idz_int_faces] # Interior face values of the mesh. Used to plot Fa
-
+        self.z_cell        = self.mesh.z_cell
+        self.z_face        = self.mesh.z_face
+     
     def plot_data(self, filename="simulation_results.png", folder="Plots"):
         if not os.path.exists(folder):
             os.makedirs(folder)
 
-        # Extract exact data
-
-        # Extract interior data (excluding ghost cells)
-        approx_Er_data = self.Er[self.mesh.idz_int_cell]
-        approx_F_data  = self.F[self.mesh.idz_int_faces]
-        approx_T_data  = self.T[self.mesh.idz_int_cell]  # Fixed: Reference T, not Er
 
         # Increase figure width for three subplots
         plt.figure(figsize=(18, 5))
 
         # 1. Energy Density Plot
         plt.subplot(1, 3, 1)
-        plt.plot(self.z_cell_int, self.exact_Er(self.z_cell_int,self.Final_Time), 'b', label='Exact$E_r$')
-        plt.plot(self.z_cell_int, approx_Er_data, 'r--', label='Approx $E_r$')
+        plt.plot(self.z_cell, self.exact_Er(self.z_cell,self.Final_Time), 'b', label='Exact$E_r$')
+        plt.plot(self.z_cell, self.Er, 'r--', label='Approx $E_r$')
         plt.title('Energy Density ($E_r$)')
         plt.xlabel('z')
         plt.ylabel('$E_r$')
@@ -54,8 +46,8 @@ class Output:
 
         # 2. Flux Plot
         plt.subplot(1, 3, 2)
-        plt.plot(self.z_face_int, self.exact_F(self.z_face_int,self.Final_Time), label='Approx $F$')
-        plt.plot(self.z_face_int, approx_F_data, 'g--', label='Approx $F$')
+        plt.plot(self.z_face, self.exact_F(self.z_face,self.Final_Time), label='Approx $F$')
+        plt.plot(self.z_face, self.F, 'g--', label='Approx $F$')
         plt.title('Flux ($F$)')
         plt.xlabel('z')
         plt.ylabel('$F$')
@@ -64,7 +56,7 @@ class Output:
 
         # 3. Temperature Plot
         plt.subplot(1, 3, 3)
-        plt.plot(self.z_cell_int, approx_T_data, 'b-', label='Approx $T$')
+        plt.plot(self.z_cell, self.T, 'b-', label='Approx $T$')
         plt.title('Temperature ($T$)')
         plt.xlabel('z')
         plt.ylabel('$T$')
@@ -82,11 +74,10 @@ class Output:
         if not os.path.exists(folder):
             os.makedirs(folder)
 
-        # Extract interior temperature data
-        approx_T_data = self.T[self.mesh.idz_int_cell]
+   
 
         plt.figure(figsize=(8, 6))
-        plt.plot(self.z_cell_int, approx_T_data, 'b-', linewidth=2, label='Approx $T$')
+        plt.plot(self.z_cell, self.T, 'b-', linewidth=2, label='Approx $T$')
         
         plt.title(f'Material Temperature Profile at $t = {self.Final_Time}$')
         plt.xlabel('Position ($z$)')
@@ -134,8 +125,8 @@ class Output:
         #        plt.plot(z, er_val, '--',label=f"t = {display_time}")
         #    else:
         #        print(f"Warning: {f_name} not found in {data_folder}. Skipping.")
-        z = self.z_cell_int
-        plt.plot(z, self.Er[self.idz_int_cell]**(0.25),'g',label="Er^(1/4)")
+        z = self.z_cell
+        plt.plot(z, self.Er**(0.25),'g',label="Er^(1/4)")
         plt.plot(z, np.ones_like(z), 'k-', label='T=1.0')  # Initial condition line for reference
         # Formatting the plot
         plt.title('Evolution of Radiation Energy Density ($E_r^{1/4}$)')
@@ -165,11 +156,11 @@ class Output:
         # Iterate through each quadrature point mu_m
         for m in range(len(self.mu)):
             # Extract interior rho for this specific mu
-            rho_m       = self.rho[m, self.idz_int_cell]
-            rho_m_ext   = self.exact_rho(self.z_cell_int,self.mu[m]/self.epsilon, self.Final_Time)
+            rho_m       = self.rho[m, :]
+            rho_m_ext   = self.exact_rho(self.z_cell,self.mu[m]/self.epsilon, self.Final_Time)
             label = f"$\mu = {self.mu[m]:.4f}$"
-            plt.plot(self.z_cell_int, rho_m_ext, label= "exact")
-            plt.plot(self.z_cell_int, rho_m, "--",label=label)
+            plt.plot(self.z_cell, rho_m_ext, label= "exact")
+            plt.plot(self.z_cell, rho_m, "--",label=label)
 
         plt.title(f'Conditional Distribution $\\rho(z, \mu)$ at $t = {self.Final_Time:.4f}$')
         plt.xlabel('Position ($z$)')
@@ -195,9 +186,9 @@ class Output:
         
         for m in range(n_mu):
             plt.subplot(rows, cols, m + 1)
-            rho_m_ext   = self.exact_rho(self.z_cell_int,self.mu[m]/self.epsilon, self.Final_Time)
-            plt.plot(self.z_cell_int, rho_m_ext, color="magenta",label= "exact")
-            plt.plot(self.z_cell_int, self.rho[m, self.idz_int_cell],"--", color='teal',label="approx")
+            rho_m_ext   = self.exact_rho(self.z_cell,self.mu[m]/self.epsilon, self.Final_Time)
+            plt.plot(self.z_cell, rho_m_ext, color="magenta",label= "exact")
+            plt.plot(self.z_cell, self.rho[m, :],"--", color='teal',label="approx")
             plt.title(f'$\mu = {self.mu[m]:.4f}$')
             plt.xlabel('z')
             plt.ylabel('$\\rho$')
@@ -220,16 +211,16 @@ class Output:
 
         # Extract moments for interior cells
         # moments_rho was initialized as (2, len(Er)) in Kinetic
-        phi_approx = self.moments_rho[0, self.idz_int_cell]
-        current_approx = self.moments_rho[1, self.idz_int_cell]
+        phi_approx = self.moments_rho[0,:]
+        current_approx = self.moments_rho[1, :]
         
         
         plt.figure(figsize=(14, 6))
 
         # Subplot 1: 0th Moment vs Energy Density
         plt.subplot(1, 2, 1)
-        plt.plot(self.z_cell_int, phi_approx, 'ro', markersize=4, alpha=0.6, label='$\phi = \int \\rho d\mu$')
-        plt.plot(self.z_cell_int, np.ones_like(self.z_cell_int), 'k--', linewidth=1, label='Exact')
+        plt.plot(self.z_cell, phi_approx, 'ro', markersize=4, alpha=0.6, label='$\phi = \int \\rho d\mu$')
+        plt.plot(self.z_cell, np.ones_like(self.z_cell), 'k--', linewidth=1, label='Exact')
         plt.title(f'0th Moment (Scalar Flux) at $t={self.Final_Time}$')
         plt.xlabel('z')
         plt.ylabel('Value')
@@ -238,8 +229,8 @@ class Output:
 
         # Subplot 2: 1st Moment (Current)
         plt.subplot(1, 2, 2)
-        plt.plot(self.z_cell_int, current_approx, 'g-', linewidth=2, label='$J = \int \mu \\rho d\mu$')
-        plt.plot(self.z_cell_int, np.zeros_like(self.z_cell_int), 'k--', linewidth=1, label='Exact')
+        plt.plot(self.z_cell, current_approx, 'g-', linewidth=2, label='$J = \int \mu \\rho d\mu$')
+        plt.plot(self.z_cell, np.zeros_like(self.z_cell), 'k--', linewidth=1, label='Exact')
         
         plt.title(f'1st Moment (Current) at $t={self.Final_Time}$')
         plt.xlabel('z')
@@ -263,8 +254,8 @@ class Output:
         
         for m in range(n_mu):
             plt.subplot(rows, cols, m + 1)
-            rho_m_ext   = self.exact_rho(self.z_cell_int,self.mu[m]/self.epsilon, self.Final_Time)
-            plt.plot(self.z_cell_int, rho_m_ext-self.rho[m, self.idz_int_cell], '--',color="magenta",label= "error")
+            rho_m_ext   = self.exact_rho(self.z_cell,self.mu[m]/self.epsilon, self.Final_Time)
+            plt.plot(self.z_cell, rho_m_ext-self.rho[m,:], '--',color="magenta",label= "error")
             plt.title(f'$\mu = {self.mu[m]:.4f}$')
             plt.xlabel('z')
             plt.ylabel('$\\rho$')
@@ -286,17 +277,13 @@ class Output:
         error_rho = np.zeros(N)
         #------------------------------
         for m in range(N):
-            rho_m_ext   = self.exact_rho(self.z_cell_int,self.mu[m]/self.epsilon, self.Final_Time)
-            local_error_rho= np.abs(rho_m_ext-self.rho[m, self.idz_int_cell])
-            error_rho[m] = np.max(local_error_rho)
+            rho_m_ext   = self.exact_rho(self.z_cell,self.mu[m]/self.epsilon, self.Final_Time)
+            local_error_rho= np.abs(rho_m_ext-self.rho[m,:])
+            error_rho[m] = self.kinetic.staggered_fv.L2_norm_center(local_error_rho)
 
-        Er_exact = self.exact_Er(self.z_cell_int, self.Final_Time)
-        local_Er = np.abs(Er_exact-self.Er[self.idz_int_cell])
-        error_Er = np.max(local_Er)
+        Er_exact = self.exact_Er(self.z_cell, self.Final_Time)
+        local_Er = np.abs(Er_exact-self.Er)
+        error_Er = self.kinetic.staggered_fv.L2_norm_center(local_Er)
 
-        F_exact  = self.exact_F(self.z_face_int,self.Final_Time)
-        local_F  = np.abs(F_exact-self.F[self.idz_int_faces])
-        Error_F  = np.max(local_F)
-        return error_rho, error_Er, Error_F
-    
+        return error_rho, error_Er    
        

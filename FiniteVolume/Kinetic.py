@@ -36,18 +36,18 @@ class Kinetic:
         self.Final_Time         = Final_Time
         self.current_time       = 0.0 
 
+    # Initializez data.
     def Initialize_Data(self, rho_0 ,Er_0, F_0, T_0):
         N_mu = self.quadrature.N_mu
         mu   = self.quadrature.mu
-        len_x= len(self.mesh.z_cell)
-        rho  = np.zeros((N_mu,len_x)) # Array to store the conditional distribution for each discrete ordinate.
+        rho  = np.zeros((N_mu,self.mesh.Nz)) # Array to store the conditional distribution for each discrete ordinate.
         for m in range(N_mu):
             rho_mu = lambda z: rho_0(z, mu[m])
             rho[m,:]=self.staggered_fv.Interpolate_In_Cell(rho_mu)
         Er   = self.staggered_fv.Interpolate_In_Cell(Er_0) # Interpolate the initial energy at the cell center of the cells.
         F    = self.staggered_fv.Interpolate_On_Face(F_0)  # Interpolate the initial flux at the faces of the cells.
         T    = self.staggered_fv.Interpolate_In_Cell(T_0)
-        T[0] = self.T_incoming
+        
         return rho, Er, F, T
 
     #--------------------------------------------------    
@@ -55,38 +55,14 @@ class Kinetic:
         start = timer()
         while self.current_time < self.Final_Time:
             dt = self.time_integration.compute_dt(self.current_time, self.Final_Time)
-            self.Edd = self.quadrature.Eddington_Factor_Periodic(self.rho)
-            self.rho   = self.time_integration.Semi_Lagrangian_Evol(self.rho, self.Edd, self.Er, self.F, self.T ,dt) # Update rho using the semi-Lagrangian method. We can use a larger time step for the evolution of rho since it is not stiff.
-            self.Edd = self.quadrature.Eddington_Factor_Periodic(self.rho) # Update Eddington factor after updating rho.         
+            Edd = self.quadrature.Eddington_Factor_Periodic(self.rho)
+            self.rho   = self.time_integration.Semi_Lagrangian_Evol(self.rho, Edd, self.Er, self.F, self.T ,dt) # Update rho using the semi-Lagrangian method. We can use a larger time step for the evolution of rho since it is not stiff.
+            Edd = self.quadrature.Eddington_Factor_Periodic(self.rho) # Update Eddington factor after updating rho.         
             
-            self.Er, self.F, self.T = self.time_integration.Backward_Euler_moment_temperature(self.Edd, self.T, self.Er, self.F, dt)
+            self.Er, self.F, self.T = self.time_integration.Backward_Euler_moment_temperature(Edd, self.T, self.Er, self.F, dt)
             #self.Er, self.F, self.T = self.time_integration.Implicit_midpoint(self.Edd, self.T, self.Er, self.F, dt)
             
             self.current_time += dt
             print(f"Current time: {self.current_time:.4f}") 
         end = timer()
         print(f"Simulation completed in {end - start:.2f} seconds.")      
-    def save_results(self, folder="Data"):
-        """Saves Er and T to separate text files with Final_Time in the filename."""
-        if not os.path.exists(folder):
-            os.makedirs(folder)
-        
-        # Clean the time string for the filename (replace . with _ to avoid extension confusion)
-        time_str = str(self.Final_Time).replace('.', '_')
-        
-        # Define paths
-        er_path = os.path.join(folder, f"Er_time_{time_str}.dat")
-        t_path  = os.path.join(folder, f"T_time_{time_str}.dat")
-        
-        # Save only the interior data (excluding ghost cells)
-        # It's helpful to save the z-coordinates alongside the data
-        c_idx = self.mesh.idz_int_cell
-        z_int = self.mesh.z_cell[c_idx]
-        
-        # Stack as [z, data] columns
-        np.savetxt(er_path, np.column_stack((z_int, self.Er[c_idx])), 
-                   header="z_coordinate  Er_value", fmt="%.8e")
-        np.savetxt(t_path, np.column_stack((z_int, self.T[c_idx])), 
-                   header="z_coordinate  T_value", fmt="%.8e")
-        
-        print(f"Data saved to {folder}/ as Er_time_{time_str}.dat and T_time_{time_str}.dat")
