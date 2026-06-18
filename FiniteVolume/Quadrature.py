@@ -55,3 +55,9 @@ class Quadrature:
     def Eddington_Factor_Periodic(self,rho):
         weights = self.w*self.mu**2
         return weights @ rho
+    
+    # Integration in angle
+    #===================================================
+    def integrate_angle(self,V):
+        return np.sum(self.w*V)
+        

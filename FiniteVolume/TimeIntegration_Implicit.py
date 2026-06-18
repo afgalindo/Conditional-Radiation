@@ -35,6 +35,17 @@ class TimeIntegration_Implicit:
        if current_time + dt > Time:
            dt = Time - current_time
        return dt
+    
+    def L2_norm_angle_space(self,rho):
+        quad_rho =[np.sum(rho[m,:]**2)*self.dz for m in range(self.N_mu)]
+        return np.sqrt(self.quadrature.integrate_angle(quad_rho))
+    # Computes the indicator for convergence criteria exterior loop.
+    def Compute_Indicator(self,rho_new,Er_new,T_new,rho_old,Er_old,T_old):
+        res_rho   = self.L2_norm_angle_space(rho_new-rho_old)
+        res_Er    = self.staggered_fv.L2_norm_center(Er_new-Er_old)
+        res_T     = self.staggered_fv.L2_norm_center(T_new-T_old)
+        return np.sqrt(res_rho**2+res_Er**2+res_T**2)
+
     # Enforces the invariant conservation modifying the residual 
     # of the previous time step.
     def Invariance_Conservation(self, rho, rho_prev):
@@ -43,39 +54,7 @@ class TimeIntegration_Implicit:
         dL        = self.quadrature.Project_Residual(dL)
         rho       = rho_prev+dL
         return rho
-    # Semi-Lagrangian Evolution using Forward Euler
 
-    # def Semi_Lagrangian_Evol(self, rho, Edd, Er, F, T ,dt):
-    #     """
-    #     Solves rho_t + mu*rho_z = Source with exact periodic boundary preservation.
-    #     rho: matrix of shape (N_mu, Nz)
-    #     """
-    #     rho_next = np.zeros_like(rho)
-
-    #     z_cell = self.mesh.z_cell
-    #     L      = self.mesh.interval_length
-    #     left   = self.mesh.left_boundary
-    
-    #     for m in range(self.N_mu):
-    #         velocity = self.mu[m] / self.eps 
-        
-    #         # 1. Properly shift relative to left boundary, apply modulo, and shift back
-    #         z_departure = left + ((z_cell - left - velocity * dt) % L)
-        
-    #         # 2. Setup a truly periodic interpolator using CubicSpline
-    #         # We append the first point to the end to close the periodic loop explicitly
-    #         z_extended   = np.append(z_cell, z_cell[0] + L)
-    #         rho_extended = np.append(rho[m, :], rho[m, 0])
-        
-    #         interp_periodic = CubicSpline(z_extended, rho_extended, bc_type='periodic')
-        
-    #         # 3. Evaluate at departure points safely
-    #         rho_next[m, :] = interp_periodic(z_departure)
-
-    #         # --- Your source terms calculation can now follow safely here ---
-    #         # (Make sure any future variables like Er_ or T_ use the same periodic logic)
-
-    #     return rho_next
     def Semi_Lagrangian_Evol(self, rho, Edd, Er, F, T ,dt):
         """
         Solves rho_t + mu*rho_z = Source
@@ -222,7 +201,7 @@ class TimeIntegration_Implicit:
         T_next = self.solve_T(M_T, E_next, T_prev,T_0, dt)
         return E_next, F_next, T_next
 
-    def Backward_Euler_moment_temperature(self, Edd_prev, T_prev, E_prev, F_prev, q_E, q_F, q_T,dt):
+    def Backward_Euler_moment_temperature(self, Edd_prev, E_prev, F_prev, T_prev, q_E, q_F, q_T,dt):
         """
         Evolve the moment-temperature system using a
         fully implict scheme (Backward Euler) for one time step.
@@ -240,8 +219,17 @@ class TimeIntegration_Implicit:
         T_0 = T_prev
         # Construt the sparse matrices M_E, M_F, M_T, D_F based on the lagged Eddington factor and temperature.
         M_E, M_F, M_T, D_F = self.construct_sparse_M_D(Edd_prev, T_prev, dt)
-
+        # Perform one iteration to compute the res_0
         # Perform the nonlinear iteration to solve for E_next, F_next, and T_next.
+        #======================================================================================
+        E_new, F_new, T_new = self.moment_temp_iteration(M_E, M_F, M_T, D_F, T_0 , E_prev,F_prev, T_prev,q_E, q_F, q_T, dt)
+        # Check for convergence using the L2 norm of the difference between successive iterates.
+        E_error   = self.staggered_fv.L2_norm_center(E_new - E_0)
+        T_error   = self.staggered_fv.L2_norm_center(T_new - T_0)
+
+        res_0 = np.sqrt(E_error**2 + T_error**2)  
+         #print(f"Nonlinear iteration indicator: {Indicator:.2e}")
+
         while (True):
             E_new, F_new, T_new = self.moment_temp_iteration(M_E, M_F, M_T, D_F, T_0 , E_prev,F_prev, T_prev,q_E, q_F, q_T, dt)
             # Check for convergence using the L2 norm of the difference between successive iterates.
@@ -251,7 +239,7 @@ class TimeIntegration_Implicit:
             Indicator = np.sqrt(E_error**2 + T_error**2)  
             #print(f"Nonlinear iteration indicator: {Indicator:.2e}")
 
-            if Indicator < self.nonlinear_solver_tol:
+            if Indicator < self.nonlinear_solver_tol*res_0:
                 break
 
             # Update the previous iterates for the next iteration.
@@ -300,6 +288,59 @@ class TimeIntegration_Implicit:
             
             rho_next[m,:]= (rho_[m, :]+dt*Sigma_2)/(1.0-dt*Sigma_1)
        
-        # Conservation of invariants here.
-        rho_next = self.Invariance_Conservation(rho_next,rho)
         return rho_next
+    
+    def Full_Iterative_Bacward_Euler(self,rho,Er,F,T, dt):
+
+        """
+        Fully iterative Bacward Euler time evolution.
+        """
+        # rho will stay the same during the iteration process.
+        # Compute sources for the moment-temperature system
+        # which will stay the same through the whole iterative process.
+        q_E, q_F, q_T = self.time_integration.compute_source(Er, F, T, dt)
+
+        # Iteration initialization.
+
+        rho_old = rho
+        Er_old  = Er
+        F_old   = F
+        T_old   = T
+
+        # Perform one iteration to store residual.
+        #============================================================================================================================
+        Edd_old  = self.quadrature.Eddington_Factor_Periodic(rho_old)
+        Er_new, F_new, T_new = self.time_integration.Backward_Euler_moment_temperature(Edd_old, Er_old, F_old, T_old,q_E, q_F, q_T,dt)
+        rho_new   = self.time_integration.Semi_Lagrangian_Implicit(rho, Edd_old, Er_new, F_new, T_new ,dt) # 
+        # Invariant preservation routines here
+        rho_new = self.Invariance_Conservation(rho_new,rho)
+        res_0   = self.Compute_Indicator(rho_new,Er_new,T_new,rho_old,Er_old,T_old)
+        #============================================================================================================================
+        # Update values of the iteration.
+        #============================================================================================================================
+        rho_old   = rho_new
+        Er_old    = Er_new
+        F_old     = F_new
+        T_old     = T_new
+        #============================================================================================================================
+        while(True):
+            Edd_old  = self.quadrature.Eddington_Factor_Periodic(rho_old)
+            Er_new, F_new, T_new = self.time_integration.Backward_Euler_moment_temperature(Edd_old, Er_old, F_old, T_old,q_E, q_F, q_T,dt)
+            rho_new   = self.time_integration.Semi_Lagrangian_Implicit(rho, Edd_old, Er_new, F_new, T_new ,dt) # 
+            # Invariant preservation routines here
+            rho_new = self.Invariance_Conservation(rho_new,rho)
+            # Computes indicator to check convergence.
+            Indicator=self.Compute_Indicator(rho_new,Er_new,T_new,rho_old,Er_old,T_old)
+            if Indicator < self.nonlinear_solver_tol*res_0:
+                break
+            # Update the values of the iteration
+            rho_old   = rho_new
+            Er_old    = Er_new
+            F_old     = F_new
+            T_old     = T_new
+        
+        rho_next = rho_new
+        Er_next  = Er_new
+        F_next   = F_new
+        T_next   = T_new
+        return rho_next, Er_next, F_next, T_next
