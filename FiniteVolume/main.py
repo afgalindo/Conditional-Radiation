@@ -53,13 +53,13 @@ def sigma(t):
     #return 1.0/t**3 # Opacity for Marshak wave problem.
 if __name__ == "__main__":
     # Final time of the simulation
-    Final_Time = 0.1
+    Final_Time = 10.0
     # Physical parameters
     epsilon    = 1.0#1.6785#
     Cv         = 10**6
     T_incoming = 1.0
     # Phase space parameters
-    N_mu       = 20       # Number of discrete ordinates.
+    N_mu       = 5       # Number of discrete ordinates.
     # Mesh parameters
     z_min      = 0.0       #Left boundary interval
     z_max      = 1.0#2.0*np.pi    #Right boundary interval

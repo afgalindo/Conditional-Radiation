@@ -28,6 +28,7 @@ class TimeIntegration_Implicit:
         self.D_E          = self.staggered_fv.D_faces/self.eps  # Derivative matrix for the energy equation.  
         # Tolerance for nonlinear solvers
         self.nonlinear_solver_tol = 1e-6
+        self.abs_tol              = 1e-12 # To unstuck the solver.
     def compute_dt(self, current_time, Time):
        # Warning: with the 1/eps^2 scaling in your residuals, 
        # you may need an even smaller CFL (e.g., cfl * eps**2)  
@@ -149,18 +150,18 @@ class TimeIntegration_Implicit:
         D_F      = self.staggered_fv.Construct_D_weight(Edd)
         return M_E, M_F, M_T, D_F
     
-    def construct_sparse_dB(self, T_prev, T_0, dt):
+    def construct_sparse_dB(self, T_old, dt):
         """
         dB: Matrix for the linearized temperature terms in the energy equation.
         dB_P: Matrix for the linearized temperature terms in the flux equation.
 
         """
-        sigma_T  = self.sigma(T_prev)
+        sigma_T  = self.sigma(T_old)
         
         " Construct dB"
         row_dB  = range(self.Nz)
         col_dB  = range(self.Nz)
-        data_dB = 4*sigma_T*T_0**3/self.eps**2
+        data_dB = 4*sigma_T*T_old**3/self.eps**2
         dB = sparse.coo_matrix((data_dB, (row_dB, col_dB)), shape=(self.Nz, self.Nz)).tocsr()
         "Construct dB_P"
         data_dB_P = self.Cv/dt+ data_dB 
@@ -174,85 +175,70 @@ class TimeIntegration_Implicit:
         q_T = self.Cv*T/dt 
         return q_E, q_F, q_T
 
-    def solve_T(self, M_T, E_next, T_prev, T_0, dt):
-        sigma_T = self.sigma(T_prev)
-        rhs     = M_T @ E_next + self.Cv * T_prev / dt
+    def solve_T(self, M_T, E_new, T_old, q_T,dt):
+        sigma_T = self.sigma(T_old)
+        rhs     = M_T @ E_new + q_T
 
         equation = lambda T: self.Cv * T / dt + sigma_T * T**4 / self.eps**2 - rhs
         jacobian = lambda T: self.Cv / dt + 4 * sigma_T * T**3 / self.eps**2
 
-        T_next = newton(equation, T_0, fprime=jacobian, tol=self.nonlinear_solver_tol)
-        return T_next    
+        T_new = newton(equation, T_old, fprime=jacobian, tol=self.nonlinear_solver_tol)
+        return T_new   
     # The sources have to be given. 
-    def moment_temp_iteration(self, M_E, M_F, M_T, D_F, T_0,E_prev, F_prev, T_prev, q_E, q_F, q_T,dt):
-        dB, dB_P = self.construct_sparse_dB(T_prev, T_0, dt)
-        # Invert diagonals once
+    def moment_temp_iteration(self, M_E, M_F, M_T, D_F,T_old, q_E, q_F, q_T,dt):
+        dB, dB_P = self.construct_sparse_dB(T_old, dt)
+        # Invert diagonals onces
         M_F_inv  = sparse.diags(1.0 / M_F.diagonal(),  format='csr')
         dB_P_inv = sparse.diags(1.0 / dB_P.diagonal(), format='csr')
     
         #q_E, q_F, q_T = self.compute_source(E_prev, F_prev, T_prev, dt) #Computes the source term.
     
         S   = M_E - self.D_E @ M_F_inv @ D_F - dB @ dB_P_inv @ M_T   # This is the Schur complement.
-        sigma_T   = self.sigma(T_prev)
-        rhs = (q_E+sigma_T*T_0**4/self.eps**2) - self.D_E @ M_F_inv @ q_F - dB @ dB_P_inv @ (q_T-(self.Cv*T_0/dt+sigma_T*T_0**4/self.eps**2))   # RHS of the Schur complement.
+        sigma_T   = self.sigma(T_old)
+        rhs = (q_E+sigma_T*T_old**4/self.eps**2) - self.D_E @ M_F_inv @ q_F - dB @ dB_P_inv @ (q_T-(self.Cv*T_old/dt+sigma_T*T_old**4/self.eps**2))   # RHS aof the Schur complement.
     
-        E_next = spsolve(S, rhs)
-        F_next = M_F_inv @ (q_F - D_F @ E_next)
-        T_next = self.solve_T(M_T, E_next, T_prev,T_0, dt)
-        return E_next, F_next, T_next
-
-    def Backward_Euler_moment_temperature(self, Edd_prev, E_prev, F_prev, T_prev, q_E, q_F, q_T,dt):
-        """
-        Evolve the moment-temperature system using a
-        fully implict scheme (Backward Euler) for one time step.
+        E_new = spsolve(S, rhs)
+        F_new = M_F_inv @ (q_F - D_F @ E_new)
+        T_new = self.solve_T(M_T, E_new, T_old, q_T, dt)
+        return E_new, F_new, T_new
+    
+    def Backward_Euler_moment_temperature(self, Edd_old, Er, T, q_E, q_F, q_T, dt):
+        Er_old = Er
+        T_old  = T
         
-        @Parameters: 
-        Edd_prev: Lagged Eddington factor at the previous time step.
-        T_prev: Temperature at the previous time step.
-        E_prev: Energy at the previous time step.
-        F_prev: Flux at the previous time step.
-        dt: Time step size.
-        """
-        # For the first iteration, we can use the previous time step values as the initial guess.
+        # Calculate a robust reference norm rather than a delta-norm
+        res_0 = np.sqrt(self.staggered_fv.L2_norm_center(Er_old)**2 + self.staggered_fv.L2_norm_center(T_old)**2)
+        #if res_0 < 1e-12: 
+        #    res_0 = 1.0
 
-        E_0 = E_prev
-        T_0 = T_prev
-        # Construt the sparse matrices M_E, M_F, M_T, D_F based on the lagged Eddington factor and temperature.
-        M_E, M_F, M_T, D_F = self.construct_sparse_M_D(Edd_prev, T_prev, dt)
-        # Perform one iteration to compute the res_0
-        # Perform the nonlinear iteration to solve for E_next, F_next, and T_next.
-        #======================================================================================
-        E_new, F_new, T_new = self.moment_temp_iteration(M_E, M_F, M_T, D_F, T_0 , E_prev,F_prev, T_prev,q_E, q_F, q_T, dt)
-        # Check for convergence using the L2 norm of the difference between successive iterates.
-        E_error   = self.staggered_fv.L2_norm_center(E_new - E_0)
-        T_error   = self.staggered_fv.L2_norm_center(T_new - T_0)
-
-        res_0 = np.sqrt(E_error**2 + T_error**2)  
-         #print(f"Nonlinear iteration indicator: {Indicator:.2e}")
+        #contador = 0
+        #max_iters = 100
 
         while (True):
-            E_new, F_new, T_new = self.moment_temp_iteration(M_E, M_F, M_T, D_F, T_0 , E_prev,F_prev, T_prev,q_E, q_F, q_T, dt)
-            # Check for convergence using the L2 norm of the difference between successive iterates.
-            E_error   = self.staggered_fv.L2_norm_center(E_new - E_0)
-            T_error   = self.staggered_fv.L2_norm_center(T_new - T_0)
+            M_E, M_F, M_T, D_F = self.construct_sparse_M_D(Edd_old, T_old, dt)
+            Er_new, F_new, T_new = self.moment_temp_iteration(M_E, M_F, M_T, D_F, T_old, q_E, q_F, q_T, dt)
+            
+            # Check for convergence 
+            Er_error = self.staggered_fv.L2_norm_center(Er_new - Er_old)
+            T_error  = self.staggered_fv.L2_norm_center(T_new - T_old)
+            Indicator = np.sqrt(Er_error**2 + T_error**2)  
 
-            Indicator = np.sqrt(E_error**2 + T_error**2)  
-            #print(f"Nonlinear iteration indicator: {Indicator:.2e}")
-
-            if Indicator < self.nonlinear_solver_tol*res_0:
+            if Indicator < self.nonlinear_solver_tol * res_0 or Indicator < self.abs_tol:
                 break
+         
+            #contador += 1
+            #if contador > max_iters:
+            #    print(f"Warning: Inner loop reached max iterations ({max_iters}). Breaking to avoid hang.")
+            #    break
+                
+            # DAMPED UPDATES: Stops the T^4 feedback from oscillating wildly
+            Er_old = Er_new
+            T_old  = T_new
 
-            # Update the previous iterates for the next iteration.
-            E_0 = E_new
-            T_0 = T_new
+        return Er_new, F_new, T_new
 
-        E_next = E_new
-        F_next = F_new
-        T_next = T_new
 
-        return E_next, F_next, T_next
-
-        # Implicit solve SL method
+    # Implicit solve SL method
     # sig_ lag is the lagged oppacity at time $n$ # Put it back again later.
     def Semi_Lagrangian_Implicit(self, rho, Edd, Er, F, T ,dt):
         """
@@ -298,45 +284,43 @@ class TimeIntegration_Implicit:
         # rho will stay the same during the iteration process.
         # Compute sources for the moment-temperature system
         # which will stay the same through the whole iterative process.
-        q_E, q_F, q_T = self.time_integration.compute_source(Er, F, T, dt)
+        q_E, q_F, q_T = self.compute_source(Er, F, T, dt)
 
         # Iteration initialization.
 
         rho_old = rho
         Er_old  = Er
-        F_old   = F
         T_old   = T
 
         # Perform one iteration to store residual.
         #============================================================================================================================
         Edd_old  = self.quadrature.Eddington_Factor_Periodic(rho_old)
-        Er_new, F_new, T_new = self.time_integration.Backward_Euler_moment_temperature(Edd_old, Er_old, F_old, T_old,q_E, q_F, q_T,dt)
-        rho_new   = self.time_integration.Semi_Lagrangian_Implicit(rho, Edd_old, Er_new, F_new, T_new ,dt) # 
+        Er_new, F_new, T_new = self.Backward_Euler_moment_temperature(Edd_old, Er_old, T_old,q_E, q_F, q_T,dt)
+        rho_new   = self.Semi_Lagrangian_Implicit(rho, Edd_old, Er_new, F_new, T_new ,dt) # 
         # Invariant preservation routines here
         rho_new = self.Invariance_Conservation(rho_new,rho)
         res_0   = self.Compute_Indicator(rho_new,Er_new,T_new,rho_old,Er_old,T_old)
+        #print("res",res_0)
         #============================================================================================================================
         # Update values of the iteration.
         #============================================================================================================================
         rho_old   = rho_new
         Er_old    = Er_new
-        F_old     = F_new
         T_old     = T_new
         #============================================================================================================================
         while(True):
             Edd_old  = self.quadrature.Eddington_Factor_Periodic(rho_old)
-            Er_new, F_new, T_new = self.time_integration.Backward_Euler_moment_temperature(Edd_old, Er_old, F_old, T_old,q_E, q_F, q_T,dt)
-            rho_new   = self.time_integration.Semi_Lagrangian_Implicit(rho, Edd_old, Er_new, F_new, T_new ,dt) # 
+            Er_new, F_new, T_new = self.Backward_Euler_moment_temperature(Edd_old, Er_old, T_old,q_E, q_F, q_T,dt)
+            rho_new   = self.Semi_Lagrangian_Implicit(rho, Edd_old, Er_new, F_new, T_new ,dt) # 
             # Invariant preservation routines here
             rho_new = self.Invariance_Conservation(rho_new,rho)
             # Computes indicator to check convergence.
             Indicator=self.Compute_Indicator(rho_new,Er_new,T_new,rho_old,Er_old,T_old)
-            if Indicator < self.nonlinear_solver_tol*res_0:
+            if Indicator < self.nonlinear_solver_tol*res_0 or Indicator < self.abs_tol:
                 break
             # Update the values of the iteration
             rho_old   = rho_new
             Er_old    = Er_new
-            F_old     = F_new
             T_old     = T_new
         
         rho_next = rho_new
