@@ -206,13 +206,18 @@ class TimeIntegration_Implicit:
         Er_old = Er
         T_old  = T
         
-        # Calculate a robust reference norm rather than a delta-norm
-        res_0 = np.sqrt(self.staggered_fv.L2_norm_center(Er_old)**2 + self.staggered_fv.L2_norm_center(T_old)**2)
-        #if res_0 < 1e-12: 
-        #    res_0 = 1.0
-
-        #contador = 0
-        #max_iters = 100
+        #=========================================================================
+        # Perform one iteration to compute the reference.
+        #=========================================================================
+        M_E, M_F, M_T, D_F = self.construct_sparse_M_D(Edd_old, T_old, dt)
+        Er_new, F_new, T_new = self.moment_temp_iteration(M_E, M_F, M_T, D_F, T_old, q_E, q_F, q_T, dt)  
+        # Check for convergence 
+        Er_error = self.staggered_fv.L2_norm_center(Er_new - Er_old)
+        T_error  = self.staggered_fv.L2_norm_center(T_new - T_old)
+        res_0 = np.sqrt(Er_error**2 + T_error**2)  
+        #============================================================================
+        Er_old = Er_new
+        T_old  = T_new
 
         while (True):
             M_E, M_F, M_T, D_F = self.construct_sparse_M_D(Edd_old, T_old, dt)
@@ -226,12 +231,6 @@ class TimeIntegration_Implicit:
             if Indicator < self.nonlinear_solver_tol * res_0 or Indicator < self.abs_tol:
                 break
          
-            #contador += 1
-            #if contador > max_iters:
-            #    print(f"Warning: Inner loop reached max iterations ({max_iters}). Breaking to avoid hang.")
-            #    break
-                
-            # DAMPED UPDATES: Stops the T^4 feedback from oscillating wildly
             Er_old = Er_new
             T_old  = T_new
 
@@ -240,43 +239,98 @@ class TimeIntegration_Implicit:
 
     # Implicit solve SL method
     # sig_ lag is the lagged oppacity at time $n$ # Put it back again later.
-    def Semi_Lagrangian_Implicit(self, rho, Edd, Er, F, T ,dt):
-        """
-        Solves rho_t + mu*rho_z = Source. Implicitly.
-        Note: This is for periodic BC.
-        rho: matrix of shape (N_mu, N_cells + 2*Ng)
-        """
-        rho_next = np.zeros_like(rho)
-        rho_     = np.zeros_like(rho) # The values of rho at the departure point.
-        L                 = self.mesh.interval_length
-        # We want to update the interior cells
-        z_cell            = self.mesh.z_cell
-        z_face            = self.mesh.z_face
-        # Computing quantities to compute the Source term.
-        dErdz             = self.staggered_fv.grad_int(Er)
-        dEdd_Erdz         = self.staggered_fv.grad_int(Edd*Er)
-        dFdz              = self.staggered_fv.grad_face(F)          
-        sig_       = self.sigma(T)
-        dErdz_     = np.interp(z_cell, z_face,dErdz)
-        dEdd_Erdz_ = np.interp(z_cell, z_face,dEdd_Erdz)
-        # Useful value here
-        Er_tim_eps= self.eps*Er
-        for m in range(self.N_mu):
-            # Velocity is mu[m] / epsilon (if you are solving the epsilon-scaled eqn)
-            velocity = self.mu[m] / self.eps 
-            z_departure = (z_cell- velocity * dt) % L # This assumes that the left point is zero.
-            # 3. Interpolate from the old rho at z_star
-            # We use the full z_cell and the row rho[m,:] to interpolate
-            rho_[m, :] =  np.interp(z_departure, self.z_cell_ext, np.take(rho[m,:],self.idz,mode= "wrap")) # Periodic Extension
+    # def Semi_Lagrangian_Implicit(self, rho, Edd, Er, F, T ,dt):
+    #     """
+    #     Solves rho_t + mu*rho_z = Source. Implicitly.
+    #     Note: This is for periodic BC.
+    #     rho: matrix of shape (N_mu, N_z)
+    #     """
+    #     rho_next = np.zeros_like(rho)
+    #     rho_     = np.zeros_like(rho) # The values of rho at the departure point.
+    #     L                 = self.mesh.interval_length
+    #     # We want to update the interior cells
+    #     z_cell            = self.mesh.z_cell
+    #     z_face            = self.mesh.z_face
+    #     # Computing quantities to compute the Source term.
+    #     dErdz             = self.staggered_fv.grad_int(Er)
+    #     dEdd_Erdz         = self.staggered_fv.grad_int(Edd*Er)
+    #     dFdz              = self.staggered_fv.grad_face(F)          
+    #     sig_       = self.sigma(T)
+    #     dErdz_     = np.interp(z_cell, z_face,dErdz)
+    #     dEdd_Erdz_ = np.interp(z_cell, z_face,dEdd_Erdz)
+    #     # Useful value here
+    #     Er_tim_eps= self.eps*Er
+    #     for m in range(self.N_mu):
+    #         # Velocity is mu[m] / epsilon (if you are solving the epsilon-scaled eqn)
+    #         velocity = self.mu[m] / self.eps 
+    #         z_departure = (z_cell- velocity * dt) % L # This assumes that the left point is zero.
+    #         # 3. Interpolate from the old rho at z_star
+    #         # We use the full z_cell and the row rho[m,:] to interpolate
+    #         rho_[m, :] =  np.interp(z_departure, self.z_cell_ext, np.take(rho[m,:],self.idz,mode= "wrap")) # Periodic Extension
             
-            Sigma_1 = ((dFdz-self.mu[m]*dErdz_)-sig_*T**4/self.eps)/Er_tim_eps
-            Sigma_2 = (0.5*sig_*T**4/self.eps+1.5*self.mu[m]*(dEdd_Erdz_-self.mu[m]*dFdz))/Er_tim_eps
+    #         Sigma_1 = ((dFdz-self.mu[m]*dErdz_)-sig_*T**4/self.eps)/Er_tim_eps
+    #         Sigma_2 = (0.5*sig_*T**4/self.eps+1.5*self.mu[m]*(dEdd_Erdz_-self.mu[m]*dFdz))/Er_tim_eps
             
-            rho_next[m,:]= (rho_[m, :]+dt*Sigma_2)/(1.0-dt*Sigma_1)
+    #         rho_next[m,:]= (rho_[m, :]+dt*Sigma_2)/(1.0-dt*Sigma_1)
        
-        return rho_next
+    #     return rho_next
+
+
+    def Semi_Lagrangian_Implicit(self, rho, Edd, Er, F, T, dt):
+            """
+            Solves rho_t + mu*rho_z = Source. Implicitly.
+            Upgraded to Standard Periodic Cubic Spline Interpolation EVERYWHERE (No Ghost Points).
+            """
+            rho_next = np.zeros_like(rho)
+            rho_     = np.zeros_like(rho) 
+            L        = self.mesh.interval_length
+            
+            # Grid coordinates
+            z_cell   = self.mesh.z_cell
+            z_face   = self.mesh.z_face  # Already length Nz + 1
+            
+            # Compute derivative quantities on the staggered grid
+            dErdz     = self.staggered_fv.grad_int(Er)
+            dEdd_Erdz = self.staggered_fv.grad_int(Edd*Er)
+            dFdz      = self.staggered_fv.grad_face(F)          
+            sig_      = self.sigma(T)
+            
+            # Pass directly to CubicSpline—no np.append needed for faces
+            cs_dErdz     = CubicSpline(z_face, dErdz, bc_type='periodic')
+            cs_dEdd_Erdz = CubicSpline(z_face, dEdd_Erdz, bc_type='periodic')
+            
+            # Map high-order derivatives onto cell centers cubically
+            dErdz_     = cs_dErdz(z_cell)
+            dEdd_Erdz_ = cs_dEdd_Erdz(z_cell)
+            
+            # Scaling divisor factor
+            Er_tim_eps = self.eps * Er
+            
+            # --- 2. CUBIC INTERPOLATION OF RHO ---
+            # Note: z_cell is length Nz, so it still needs to be closed for CubicSpline
+            z_cell_periodic = np.append(z_cell, z_cell[0] + L)
+            
+            for m in range(self.N_mu):
+                velocity = self.mu[m] / self.eps 
+                z_departure = (z_cell - velocity * dt) % L 
+                
+                rho_periodic = np.append(rho[m, :], rho[m, 0])
+                cs_rho = CubicSpline(z_cell_periodic, rho_periodic, bc_type='periodic')
+                
+                rho_[m, :] = cs_rho(z_departure)
+                
+                # Source calculation blocks
+                Sigma_1 = ((dFdz - self.mu[m] * dErdz_) - sig_ * T**4 / self.eps) / Er_tim_eps
+                Sigma_2 = (0.5 * sig_ * T**4 / self.eps + 1.5 * self.mu[m] * (dEdd_Erdz_ - self.mu[m] * dFdz)) / Er_tim_eps
+                
+                # Implicit update step execution
+                rho_next[m, :] = (rho_[m, :] + dt * Sigma_2) / (1.0 - dt * Sigma_1)
+        
+            return rho_next
+
+
     
-    def Full_Iterative_Bacward_Euler(self,rho,Er,F,T, dt):
+    def Full_Iterative_Bacward_Euler(self,rho,Er,F,T,dt):
 
         """
         Fully iterative Bacward Euler time evolution.
@@ -296,7 +350,7 @@ class TimeIntegration_Implicit:
         #============================================================================================================================
         Edd_old  = self.quadrature.Eddington_Factor_Periodic(rho_old)
         Er_new, F_new, T_new = self.Backward_Euler_moment_temperature(Edd_old, Er_old, T_old,q_E, q_F, q_T,dt)
-        rho_new   = self.Semi_Lagrangian_Implicit(rho, Edd_old, Er_new, F_new, T_new ,dt) # 
+        #rho_new   = self.Semi_Lagrangian_Implicit(rho, Edd_old, Er_new, F_new, T_new ,dt) # 
         # Invariant preservation routines here
         rho_new = self.Invariance_Conservation(rho_new,rho)
         res_0   = self.Compute_Indicator(rho_new,Er_new,T_new,rho_old,Er_old,T_old)
@@ -328,3 +382,73 @@ class TimeIntegration_Implicit:
         F_next   = F_new
         T_next   = T_new
         return rho_next, Er_next, F_next, T_next
+    
+    def Full_Iterative_Midpoint(self,rho,Er,F,T, dt):
+
+        """
+        Fully iterative Midpoint
+        """
+
+        dt_half = 0.5*dt
+        # rho will stay the same during the iteration process.
+        # Compute sources for the moment-temperature system
+        # which will stay the same through the whole iterative process.
+        q_E, q_F, q_T = self.compute_source(Er, F, T, dt_half)
+
+        # Iteration initialization.
+
+        rho_old = rho
+        Er_old  = Er
+        T_old   = T
+
+        # Perform one iteration to store residual.
+        #============================================================================================================================
+        Edd_old  = self.quadrature.Eddington_Factor_Periodic(rho_old)
+        Er_new, F_new, T_new = self.Backward_Euler_moment_temperature(Edd_old, Er_old, T_old,q_E, q_F, q_T,dt_half)
+        rho_new  = self.Semi_Lagrangian_Implicit(rho, Edd_old, Er_new, F_new, T_new ,dt_half) # 
+        #============================================================================================================================
+        # Invariant preservation routines here
+        #rho_new = self.Invariance_Conservation(rho_new,rho)
+        #=================================================================================================================
+        Er_new  = 2.0*Er_new-Er
+        F_new   = 2.0*F_new-F
+        T_new   = 2.0*T_new-T
+        rho_new = 2.0*rho_new - rho
+        #=========================================================================
+        res_0   = self.Compute_Indicator(rho_new,Er_new,T_new,rho_old,Er_old,T_old)
+        #print("res",res_0)
+        #============================================================================================================================
+        # Update values of the iteration.
+        #============================================================================================================================
+        rho_old   = rho_new
+        Er_old    = Er_new
+        T_old     = T_new
+        #============================================================================================================================
+        while(True):
+            Edd_old  = self.quadrature.Eddington_Factor_Periodic(rho_old)
+            Er_new, F_new, T_new = self.Backward_Euler_moment_temperature(Edd_old, Er_old, T_old,q_E, q_F, q_T,dt_half)
+            rho_new   = self.Semi_Lagrangian_Implicit(rho, Edd_old, Er_new, F_new, T_new ,dt_half) # 
+            # Invariant preservation routines here
+            #rho_new = self.Invariance_Conservation(rho_new,rho)
+            #=============================
+            # Last step
+            #=============================
+            Er_new  = 2.0*Er_new - Er
+            F_new   = 2.0*F_new  - F
+            T_new   = 2.0*T_new - T
+            rho_new = 2.0*rho_new - rho
+            # Computes indicator to check convergence.
+            Indicator=self.Compute_Indicator(rho_new,Er_new,T_new,rho_old,Er_old,T_old)
+            if Indicator < self.nonlinear_solver_tol*res_0 or Indicator < self.abs_tol:
+                break
+            # Update the values of the iteration
+            rho_old   = rho_new
+            Er_old    = Er_new
+            T_old     = T_new
+        
+        rho_next = rho_new
+        Er_next  = Er_new
+        F_next   = F_new
+        T_next   = T_new
+        return rho_next, Er_next, F_next, T_next
+

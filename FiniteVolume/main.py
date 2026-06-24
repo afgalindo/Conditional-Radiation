@@ -48,14 +48,15 @@ def initial_rho(z,mu):
 def initial_T(z):
     return np.ones_like(z)#*1.6667*10**(-1) # Initial temperature is 1 everywhere.
 # Physics parameters
-def sigma(t):
-    return np.ones_like(t) # Opacity is zero for testing purposes.
+def sigma(T):
+    return np.ones_like(T)
+    #return np.zeros_like(t) # Opacity is zero for testing purposes.
     #return 1.0/t**3 # Opacity for Marshak wave problem.
 if __name__ == "__main__":
     # Final time of the simulation
     Final_Time = 10.0
     # Physical parameters
-    epsilon    = 1.0#1.6785#
+    epsilon    = 1.6785#
     Cv         = 10**6
     T_incoming = 1.0
     # Phase space parameters
@@ -63,7 +64,7 @@ if __name__ == "__main__":
     # Mesh parameters
     z_min      = 0.0       #Left boundary interval
     z_max      = 1.0#2.0*np.pi    #Right boundary interval
-    Nz         = 100       #Number of cells
+    Nz         = 100      #Number of cells
     # QUadrature class
     quadrature = Quadrature(N_mu)
     # Construct the mesh class
@@ -75,14 +76,15 @@ if __name__ == "__main__":
     #kinetic.save_results() # Save the results to a text file.
     output     = Output(kinetic, exact_rho,exact_Er, exact_F)
     output.temperature_plot_test()
-    #output.plot_rho_subplots()
+    output.plot_rho_subplots()
     #output.plot_data()
     #output.plot_error_rho()
     #output.plot_moments_rho()
     #Calculate errors
-    #error_rho, error_Er = output.compute_errors()
+    #error_rho, error_Er, error_F = output.compute_errors()
 
     #print(f"Error Er: {error_Er:.16e}")
+    #print(f"Error F: {error_F:.16e}")
     #print("\nErrors for rho across mu directions:")
     # print("-" * 45)
     # for m, err in enumerate(error_rho):

@@ -186,8 +186,8 @@ class Output:
         
         for m in range(n_mu):
             plt.subplot(rows, cols, m + 1)
-            rho_m_ext   = self.exact_rho(self.z_cell,self.mu[m]/self.epsilon, self.Final_Time)
-            plt.plot(self.z_cell, rho_m_ext, color="magenta",label= "exact")
+            #rho_m_ext   = self.exact_rho(self.z_cell,self.mu[m]/self.epsilon, self.Final_Time)
+            #plt.plot(self.z_cell, rho_m_ext, color="magenta",label= "exact")
             plt.plot(self.z_cell, self.rho[m, :],"--", color='teal',label="approx")
             plt.title(f'$\mu = {self.mu[m]:.4f}$')
             plt.xlabel('z')
@@ -283,7 +283,11 @@ class Output:
 
         Er_exact = self.exact_Er(self.z_cell, self.Final_Time)
         local_Er = np.abs(Er_exact-self.Er)
-        error_Er = self.kinetic.staggered_fv.L2_norm_center(local_Er)
+        error_Er = np.max(local_Er)#self.kinetic.staggered_fv.L2_norm_center(local_Er)
 
-        return error_rho, error_Er    
+        F_exact  = self.exact_F(self.z_face, self.Final_Time)
+        local_F  = np.abs(F_exact-self.F)
+        error_F  = np.max(local_F)
+
+        return error_rho, error_Er, error_F   
        
