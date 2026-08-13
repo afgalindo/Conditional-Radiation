@@ -49,15 +49,39 @@ class Quadrature:
         Projects dL to the kernel of the constraint matrix.
         """
         return self.Proj @ dL
-    
+    #===================================================
+    # Integration in angle functionalities
+    #===================================================
+    def integrate_angle(self,V):
+        return self.w @ V
+    # Integrating over half the interval of angles, either positive or negative.
+    def integrate_half_angle(self,rho,sign):
+        mask  = self.mu >=0 if sign == 1 else self.mu < 0        
+        zero_moment = self.w[mask] @ rho[mask]
+        first_moment = self.w[mask] @ (self.mu[mask] * rho[mask])
+        return zero_moment, first_moment
+
+    def integrate_negative_angle(self,rho):
+        return self.integrate_half_angle(rho, -1)
+
+    def integrate_positive_angle(self,rho):
+        return self.integrate_half_angle(rho, 1)
     #Computes Eddington Factor.
     #===================================================
     def Eddington_Factor_Periodic(self,rho):
         weights = self.w*self.mu**2
         return weights @ rho
     
-    # Integration in angle
-    #===================================================
-    def integrate_angle(self,V):
-        return np.sum(self.w*V)
+    # Computes the Eddington factor at the boundary using the left and right value of the densities.
+    def Eddington_Factor_Boundary(self,rho_left,rho_right):
+        # rho_left takes the positive angles and rho_right takes the negative angles.
+        mask_pos   = self.mu >= 0
+        mask_neg   = self.mu < 0
+        squared_mu = self.mu**2
+        # Compute the weights for the left and right densities based on the sign of mu.
+        weights_left  = self.w[mask_pos]*squared_mu[mask_pos]
+        weights_right = self.w[mask_neg]*squared_mu[mask_neg]
+        # Compute the Eddington factor as a weighted sum of the left and right weights.
+        return weights_left @ rho_left + weights_right @ rho_right
+        
         

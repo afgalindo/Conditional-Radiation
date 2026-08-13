@@ -49,9 +49,9 @@ def initial_T(z):
     return np.ones_like(z)#*1.6667*10**(-1) # Initial temperature is 1 everywhere.
 # Physics parameters
 def sigma(T):
-    return np.ones_like(T)
+    #return np.ones_like(T)
     #return np.zeros_like(t) # Opacity is zero for testing purposes.
-    #return 1.0/t**3 # Opacity for Marshak wave problem.
+    return 1.0/T**3 # Opacity for Marshak wave problem.
 if __name__ == "__main__":
     # Final time of the simulation
     Final_Time = 10.0
