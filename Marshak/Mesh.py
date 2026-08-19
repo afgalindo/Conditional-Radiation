@@ -20,8 +20,8 @@ class Mesh:
         dz_half = 0.5*self.dz
         z_face  = np.linspace(self.left_boundary, self.right_boundary, self.N_faces)
         z_cell  = z_face[:-1] + 0.5*self.dz # Center points of the cells.
-        z_cell_ext   = np.concatenate((self.left_boundary - dz_half, z_cell, self.right_boundary + dz_half)) # This is used to handle BC in SL
-        z_left_ext   = np.concatenate((self.left_boundary - dz_half, z_cell))
-        z_right_ext  = np.concatenate((z_cell, self.right_boundary + dz_half))
+        z_cell_ext   = np.concatenate(([self.left_boundary - dz_half], z_cell, [self.right_boundary + dz_half])) # This is used to handle BC in SL
+        z_left_ext   = np.concatenate(([self.left_boundary - dz_half], z_cell))
+        z_right_ext  = np.concatenate((z_cell, [self.right_boundary + dz_half]))
         return z_cell, z_face, z_cell_ext, z_left_ext, z_right_ext
   

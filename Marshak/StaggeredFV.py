@@ -22,12 +22,10 @@ class StaggeredFV:
     def Construct_D_weight(self, V):
         " Construct D_F"
         # V will be the Eddington factor that is defined on the cell centers.
-        idz_cell = np.arange(self.Nz)
-        row_Dp1  = idz_cell
-        row_Dp2  = idz_cell+1
-        row_D    = np.concatenate((row_Dp1, row_Dp2))
-        col_D    = np.concatenate((idz_cell, idz_cell))
-        data_D   = np.concatenate((V[idz_cell], -V[idz_cell]))/self.dz
+        idz_cell = np.arange(1, self.Nz)
+        row_D    = np.concatenate((idz_cell, idz_cell))
+        col_D    = np.concatenate((idz_cell, idz_cell-1))
+        data_D   = np.concatenate((V[idz_cell], -V[idz_cell-1]))/self.dz
         D_weight = sparse.coo_matrix((data_D, (row_D, col_D)), shape=(self.N_faces, self.Nz)).tocsr()
         return D_weight
     # Construct the matrix that differentiates quantities in the faces. 

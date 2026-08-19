@@ -76,12 +76,15 @@ class TimeIntegration_Implicit:
         # Compute opacity
         #=====================================
         sigma_T        = self.sigma(T)
-        idz_faces      = np.arange(self.N_faces)
+        #idz_faces      = np.arange(self.N_faces)
         # Periodic boundary condition assumed below.
-        sigma_half     = 0.5*(sigma_T[idz_faces % self.Nz]+sigma_T[(idz_faces-1)%self.Nz]) #Normal average here.
-        #sigma_half      = 2.0/(1/sigma_T[idz_faces % self.Nz]+1/sigma_T[(idz_faces-1)%self.Nz]) # Harmonic average fancier.
+        #sigma_half     = 0.5*(sigma_T[idz_faces % self.Nz]+sigma_T[(idz_faces-1)%self.Nz]) #Normal average here.
+        sigma_half       = np.zeros(self.N_faces)
+        sigma_half[0]    = 2.0/(1/self.sigma(self.T_in)+1/sigma_T[0]) # Harmonic average for the left boundary.
+        sigma_half[-1]   = 2.0/(1/sigma_T[-1]+1/self.sigma(self.T_0)) # Harmonic average for the right boundary.
+        sigma_half[1:-1] = 2.0/(1/sigma_T[:-1]+1/sigma_T[1:]) # Harmonic average for the interior faces.
         #====================================
-        " Construct M_E"
+        " Construct M_E"    
         #=====================================
         # M_E: Mass matrix for the energy equation
         # Interior block: diagonal entries (1/dt + sigma/eps^2)
@@ -169,18 +172,20 @@ class TimeIntegration_Implicit:
 
         Edd_left  = self.quadrature.Eddington_Factor_Boundary(new_rho_ml,rho_pl)
         Edd_right = self.quadrature.Eddington_Factor_Boundary(rho_mr,new_rho_pr)
-        return E_left, E_right, new_rho_ml, new_rho_pr, Edd_left, Edd_right
+        return E_left, E_right, F_left, F_right, new_rho_ml, new_rho_pr, Edd_left, Edd_right
+    
+
     #=========================================
     # Computes  the source term for the moment-temperature system.
     #=========================================
     
-    def compute_source(self, E, F, T,dt, Edd_left, Edd_right, E_left, E_right):
+    def compute_source(self, E, F, T,dt):
         # Compute the source term for the energy equation       
         q_E = E/dt 
         # Compute the source term for the flux equation
         q_F     = F/dt
-        q_F[0]  += Edd_left*E_left/(self.eps*self.dz) # Boundary values included.
-        q_F[-1] -= Edd_right*E_right/(self.eps*self.dz) # Boundary values included.
+        # q_F[0]  += Edd_left*E_left/(self.eps*self.dz) # Boundary values included.
+        # q_F[-1] -= Edd_right*E_right/(self.eps*self.dz) # Boundary values included.
         # Compute the source term for the temperature equation
         q_T = self.Cv*T/dt 
         return q_E, q_F, q_T
@@ -291,60 +296,6 @@ class TimeIntegration_Implicit:
             rho_next[m,:]= (rho_[m, :]+dt*Sigma_2)/(1.0-dt*Sigma_1)
        
         return rho_next
-
-
-    # def Semi_Lagrangian_Implicit(self, rho, Edd, Er, F, T, dt):
-    #         """
-    #         Solves rho_t + mu*rho_z = Source. Implicitly.
-    #         Upgraded to Standard Periodic Cubic Spline Interpolation EVERYWHERE (No Ghost Points).
-    #         """
-    #         rho_next = np.zeros_like(rho)
-    #         rho_     = np.zeros_like(rho) 
-    #         L        = self.mesh.interval_length
-            
-    #         # Grid coordinates
-    #         z_cell   = self.mesh.z_cell
-    #         z_face   = self.mesh.z_face  # Already length Nz + 1
-            
-    #         # Compute derivative quantities on the staggered grid
-    #         dErdz     = self.staggered_fv.grad_int(Er)
-    #         dEdd_Erdz = self.staggered_fv.grad_int(Edd*Er)
-    #         dFdz      = self.staggered_fv.grad_face(F)          
-    #         sig_      = self.sigma(T)
-            
-    #         # Pass directly to CubicSpline—no np.append needed for faces
-    #         cs_dErdz     = CubicSpline(z_face, dErdz, bc_type='periodic')
-    #         cs_dEdd_Erdz = CubicSpline(z_face, dEdd_Erdz, bc_type='periodic')
-            
-    #         # Map high-order derivatives onto cell centers cubically
-    #         dErdz_     = cs_dErdz(z_cell)
-    #         dEdd_Erdz_ = cs_dEdd_Erdz(z_cell)
-            
-    #         # Scaling divisor factor
-    #         Er_tim_eps = self.eps * Er
-            
-    #         # --- 2. CUBIC INTERPOLATION OF RHO ---
-    #         # Note: z_cell is length Nz, so it still needs to be closed for CubicSpline
-    #         z_cell_periodic = np.append(z_cell, z_cell[0] + L)
-            
-    #         for m in range(self.N_mu):
-    #             velocity = self.mu[m] / self.eps 
-    #             z_departure = (z_cell - velocity * dt) % L 
-                
-    #             rho_periodic = np.append(rho[m, :], rho[m, 0])
-    #             cs_rho = CubicSpline(z_cell_periodic, rho_periodic, bc_type='periodic')
-                
-    #             rho_[m, :] = cs_rho(z_departure)
-                
-    #             # Source calculation blocks
-    #             Sigma_1 = ((dFdz - self.mu[m] * dErdz_) - sig_ * T**4 / self.eps) / Er_tim_eps
-    #             Sigma_2 = (0.5 * sig_ * T**4 / self.eps + 1.5 * self.mu[m] * (dEdd_Erdz_ - self.mu[m] * dFdz)) / Er_tim_eps
-                
-    #             # Implicit update step execution
-    #             rho_next[m, :] = (rho_[m, :] + dt * Sigma_2) / (1.0 - dt * Sigma_1)
-        
-    #         return rho_next
-
 
     
     def Full_Iterative_Bacward_Euler(self,rho,Er,F,T,dt):
