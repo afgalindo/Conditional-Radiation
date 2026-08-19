@@ -175,17 +175,22 @@ class TimeIntegration_Implicit:
     #= Computes the source term for the moment-temperature system. =
     #==================================================
     # Source terms for E and T. Since this will be constant during the iteration process, we can compute it once and pass it to the iterative solver.
-    def compute_source_E_T(self, E, F, T,dt):
+    def compute_source(self, E, F, T,dt):
         # Compute the source term for the energy equation       
-        q_E = E/dt 
-        q_F = F/dt
-        q_T = self.Cv*T/dt 
+        q_E       = E/dt 
+        q_F       = np.zeros(self.N_faces) # This will be updated at each iteration since it depends on the implicit BC.
+       #Initial Guess of course is gonna be given by the previous time step.
+        q_F[0]    = F[0]
+        q_F[-1]   = F[-1]
+        q_F[1:-1] = F[1:-1]/dt
+        q_T       = self.Cv*T/dt 
         return q_E, q_T
     # Source for F. This source needs to be computed at each iteration since it depends on the implicit BC.
     def update_source_F(self, q_F,F_left,F_right,dt):
         q_F[0]    = F_left
         q_F[-1]   = F_right
         return q_F
+    # ==================================================
     def solve_T(self, M_T, E_new, T_old, q_T,dt):
         sigma_T = self.sigma(T_old)
         rhs     = M_T @ E_new + q_T
@@ -214,7 +219,6 @@ class TimeIntegration_Implicit:
     def Backward_Euler_moment_temperature(self, Edd_old, Er, T, q_E, q_F, q_T, dt):
         Er_old = Er
         T_old  = T
-        
         #=========================================================================
         # Perform one iteration to compute the reference.
         #=========================================================================
@@ -227,7 +231,7 @@ class TimeIntegration_Implicit:
         #============================================================================
         Er_old = Er_new
         T_old  = T_new
-
+        # Update 
         while (True):
             M_E, M_F, M_T, D_F = self.construct_sparse_M_D(Edd_old, T_old, dt)
             Er_new, F_new, T_new = self.moment_temp_iteration(M_E, M_F, M_T, D_F, T_old, q_E, q_F, q_T, dt)
@@ -285,7 +289,7 @@ class TimeIntegration_Implicit:
     #     return rho_next
 
 
-    def Semi_Lagrangian_Implicit(self, rho, Edd, Er, F, T, dt):
+    def Semi_Lagrangian_Implicit(self, rho, Edd, Er, F, T, T_old, dt):
             """
             Solves rho_t + mu*rho_z = Source. Implicitly.
             Upgraded to Standard Periodic Cubic Spline Interpolation EVERYWHERE (No Ghost Points).
@@ -302,7 +306,7 @@ class TimeIntegration_Implicit:
             dErdz     = self.staggered_fv.grad_int(Er)
             dEdd_Erdz = self.staggered_fv.grad_int(Edd*Er)
             dFdz      = self.staggered_fv.grad_face(F)          
-            sig_      = self.sigma(T)
+            sig_      = self.sigma(T_old)
             
             # Pass directly to CubicSpline—no np.append needed for faces
             cs_dErdz     = CubicSpline(z_face, dErdz, bc_type='periodic')
@@ -354,12 +358,18 @@ class TimeIntegration_Implicit:
         rho_old = rho
         Er_old  = Er
         T_old   = T
-
-        # Perform one iteration to store residual.
         #============================================================================================================================
         Edd_old  = self.quadrature.Eddington_Factor_Periodic(rho_old)
-        Er_new, F_new, T_new = self.Backward_Euler_moment_temperature(Edd_old, Er_old, T_old,q_E, q_F, q_T,dt)
-        #rho_new   = self.Semi_Lagrangian_Implicit(rho, Edd_old, Er_new, F_new, T_new ,dt) # 
+        #=============================
+        # Compute boundary conditions. 
+        # Placeholder here
+        # Returns, rho^-_L, rho^+_R, E_L, E_R, F_L, F_R, Edd_L, Edd_R.
+        # Update q_F using F_L and F_R. I think for this step there is really no need to do this.
+        # Perform one iteration to store residual.
+        Er_new, F_new, T_new = self.Backward_Euler_moment_temperature(Edd_old, Er_old, T_old,q_E, q_F, q_T,dt) # I think this stays the same.
+        # Include in the function below 
+        # rho^-_L, rho^+_R, E_L, E_R, F_L, F_R, Edd_L, Edd_R. Probably 
+        rho_new   = self.Semi_Lagrangian_Implicit(rho, Edd_old, Er_new, F_new, T_new ,T_old,dt) 
         # Invariant preservation routines here
         rho_new = self.Invariance_Conservation(rho_new,rho)
         res_0   = self.Compute_Indicator(rho_new,Er_new,T_new,rho_old,Er_old,T_old)
@@ -372,9 +382,15 @@ class TimeIntegration_Implicit:
         T_old     = T_new
         #============================================================================================================================
         while(True):
+            # Compute boundary conditions. 
+            # Placeholder here
+            # Returns, rho^-_L, rho^+_R, E_L, E_R, F_L, F_R, Edd_L, Edd_R.
+            # Update q_F using F_L and F_R.
             Edd_old  = self.quadrature.Eddington_Factor_Periodic(rho_old)
             Er_new, F_new, T_new = self.Backward_Euler_moment_temperature(Edd_old, Er_old, T_old,q_E, q_F, q_T,dt)
-            rho_new   = self.Semi_Lagrangian_Implicit(rho, Edd_old, Er_new, F_new, T_new ,dt) # 
+            # Include in the function below 
+            # rho^-_L, rho^+_R, E_L, E_R, F_L, F_R, Edd_L, Edd_R. Probably 
+            rho_new   = self.Semi_Lagrangian_Implicit(rho, Edd_old, Er_new, F_new, T_new, T_old ,dt) # 
             # Invariant preservation routines here
             rho_new = self.Invariance_Conservation(rho_new,rho)
             # Computes indicator to check convergence.
