@@ -68,7 +68,7 @@ class Quadrature:
         return self.integrate_half_angle(rho, 1)
     #Computes Eddington Factor.
     #===================================================
-    def Eddington_Factor_Periodic(self,rho):
+    def Eddington_Factor(self,rho):
         weights = self.w*self.mu**2
         return weights @ rho
     
@@ -78,9 +78,11 @@ class Quadrature:
         mask_pos   = self.mu >= 0
         mask_neg   = self.mu < 0
         squared_mu = self.mu**2
+        weights_left  = np.zeros(self.N_mu)
+        weights_right = np.zeros(self.N_mu)
         # Compute the weights for the left and right densities based on the sign of mu.
-        weights_left  = self.w[mask_pos]*squared_mu[mask_pos]
-        weights_right = self.w[mask_neg]*squared_mu[mask_neg]
+        weights_left[mask_pos]  = self.w[mask_pos]*squared_mu[mask_pos]
+        weights_right[mask_pos] = self.w[mask_neg]*squared_mu[mask_neg]
         # Compute the Eddington factor as a weighted sum of the left and right weights.
         return weights_left @ rho_left + weights_right @ rho_right
         

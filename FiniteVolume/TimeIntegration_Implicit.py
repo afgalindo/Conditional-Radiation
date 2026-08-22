@@ -147,7 +147,7 @@ class TimeIntegration_Implicit:
         # Construct the sparse derivative matrix D_F for the flux equation.
         #================================
         " Construct D_F"
-        D_F      = self.staggered_fv.Construct_D_weight(Edd)
+        D_F      = self.staggered_fv.Construct_D_weight(Edd)/self.eps
         return M_E, M_F, M_T, D_F
     
     def construct_sparse_dB(self, T_old, dt):

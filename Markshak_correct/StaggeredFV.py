@@ -64,9 +64,10 @@ class StaggeredFV:
     # defined on the interior cells and computes d(VW)/dz 
     # It is defined on the faces of the mesh. FOR NOW WE ARE ASSUMING PERIODIC BC
     #========================================
-    def grad_int(self,W):
-        
-        dWdz  = self.D_cells @ W 
+    def grad_int(self,W, W_L, W_R):
+        dWdz     = self.D_cells @ W 
+        dWdz[0]    = (W[0]-W_L)/self.dz
+        dWdz[-1]   = (W_R-W[-1])/self.dz
         return dWdz
     #===================================================
     # Other functionality here.

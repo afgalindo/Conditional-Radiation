@@ -277,7 +277,7 @@ class TimeIntegration_Implicit:
             velocity = self.mu[m] / self.eps 
             z_departure = (z_cell- velocity * dt)  # This assumes that the left point is zero.
             # Sweep positive values first
-            if self.mu[m] > 0:
+            if self.mu[m] >= 0:
                 # Velocity is mu[m] / epsilon (if you are solving the epsilon-scaled eqn)
                 rho_extended = np.concatenate(([rho_left[m]], rho[m, :]))
                 ind_bc          = z_departure < self.mesh.left_boundary # Indeces where the departure point is outside the domain.
