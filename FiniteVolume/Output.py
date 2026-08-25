@@ -290,4 +290,46 @@ class Output:
         error_F  = np.max(local_F)
 
         return error_rho, error_Er, error_F   
+    
+    def plot_data_moments(self, filename="simulation_results.png", folder="Plots"):
+        if not os.path.exists(folder):
+            os.makedirs(folder)
+
+
+        # Increase figure width for three subplots
+        plt.figure(figsize=(18, 5))
+
+        # 1. Energy Density Plot
+        plt.subplot(1, 3, 1)
+        plt.plot(self.z_cell, self.Er, 'r--', label='Approx $E_r$')
+        plt.title('Energy Density ($E_r$)')
+        plt.xlabel('z')
+        plt.ylabel('$E_r$')
+        plt.grid(True)
+        plt.legend()
+
+        # 2. Flux Plot
+        plt.subplot(1, 3, 2)
+        plt.plot(self.z_face, self.F, 'g--', label='Approx $F$')
+        plt.title('Flux ($F$)')
+        plt.xlabel('z')
+        plt.ylabel('$F$')
+        plt.grid(True)
+        plt.legend()
+
+        # 3. Temperature Plot
+        plt.subplot(1, 3, 3)
+        plt.plot(self.z_cell, self.T, 'b-', label='Approx $T$')
+        plt.title('Temperature ($T$)')
+        plt.xlabel('z')
+        plt.ylabel('$T$')
+        plt.grid(True)
+        plt.legend()
+
+        plt.tight_layout()
+        save_path = os.path.join(folder, filename)
+        plt.savefig(save_path, dpi=300)
+        print(f"Plot saved to: {save_path}")
+        plt.show()
+
        

@@ -21,7 +21,7 @@ def exact_Er(z, t):
 def initial_Er(z):
     #return exact_Er(z,0)
     #return np.ones_like(z)*7.716111*10**(-16)
-    return 1+0.2*np.sin(2*np.pi*z)
+    return (1+0.2*np.sin(2*np.pi*z))**4
     #return exact_Er(z, 0.0)
 # Flux data
 def exact_F(z,t):   
@@ -46,21 +46,21 @@ def initial_rho(z,mu):
 
 # Temperature data
 def initial_T(z):
-    return np.ones_like(z)#*1.6667*10**(-1) # Initial temperature is 1 everywhere.
+    return 1.0+0.2*np.sin(2.0*pi*z)#np.ones_like(z)#*1.6667*10**(-1) # Initial temperature is 1 everywhere.
 # Physics parameters
 def sigma(T):
-    return np.ones_like(T)
+    return np.ones_like(T)*1.0
     #return np.zeros_like(t) # Opacity is zero for testing purposes.
     #return 1.0/t**3 # Opacity for Marshak wave problem.
 if __name__ == "__main__":
     # Final time of the simulation
     Final_Time = 10.0
     # Physical parameters
-    epsilon    = 1.6785#
-    Cv         = 10**6
+    epsilon    = 0.00001#/10.0
+    Cv         = 1.0
     T_incoming = 1.0
     # Phase space parameters
-    N_mu       = 5       # Number of discrete ordinates.
+    N_mu       = 100       # Number of discrete ordinates.
     # Mesh parameters
     z_min      = 0.0       #Left boundary interval
     z_max      = 1.0#2.0*np.pi    #Right boundary interval
@@ -75,8 +75,9 @@ if __name__ == "__main__":
     kinetic.solve()
     #kinetic.save_results() # Save the results to a text file.
     output     = Output(kinetic, exact_rho,exact_Er, exact_F)
-    output.temperature_plot_test()
-    output.plot_rho_subplots()
+    output.plot_data_moments()
+    #output.temperature_plot_test()
+    #output.plot_rho_subplots()
     #output.plot_data()
     #output.plot_error_rho()
     #output.plot_moments_rho()
