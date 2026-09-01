@@ -49,6 +49,13 @@ class Quadrature:
         Projects dL to the kernel of the constraint matrix.
         """
         return self.Proj @ dL
+    
+    #Computes Eddington Factor.
+    #===================================================
+    def Eddington_Factor(self,rho):
+        weights = self.w*self.mu**2
+        return weights @ rho
+    
     #===================================================
     # Integration in angle functionalities
     #===================================================
@@ -82,8 +89,18 @@ class Quadrature:
         weights_right = np.zeros(self.N_mu)
         # Compute the weights for the left and right densities based on the sign of mu.
         weights_left[mask_pos]  = self.w[mask_pos]*squared_mu[mask_pos]
-        weights_right[mask_pos] = self.w[mask_neg]*squared_mu[mask_neg]
+        weights_right[mask_neg] = self.w[mask_neg]*squared_mu[mask_neg]
         # Compute the Eddington factor as a weighted sum of the left and right weights.
         return weights_left @ rho_left + weights_right @ rho_right
-        
-        
+    
+    def Enforce_Moments(self, rho, target):
+        """
+        Returns a corrected version of rho whose zeroth and first moments
+        (as computed by Compute_Moments) exactly equal `target = [E_target, F_target]`.
+        Uses the minimum weighted-norm correction, consistent with Project_Residual.
+        """
+        Omega_inv     = np.diag(1.0 / self.w)
+        gram_matrix   = self.C @ Omega_inv @ self.C.T
+        correction_map = Omega_inv @ self.C.T @ np.linalg.inv(gram_matrix)  # (N_mu, 2)
+        current_moments = self.C @ rho
+        return rho + correction_map @ (np.asarray(target) - current_moments)

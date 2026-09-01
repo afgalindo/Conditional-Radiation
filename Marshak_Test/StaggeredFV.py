@@ -66,8 +66,8 @@ class StaggeredFV:
     #========================================
     def grad_int(self,W, W_L, W_R):
         dWdz     = self.D_cells @ W 
-        dWdz[0]    = (W[0]-W_L)/self.dz
-        dWdz[-1]   = (W_R-W[-1])/self.dz
+        dWdz[0]    = 2.0*(W[0]-W_L)/self.dz
+        dWdz[-1]   = 2.0*(W_R-W[-1])/self.dz
         return dWdz
     #===================================================
     # Other functionality here.

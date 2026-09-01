@@ -1,4 +1,5 @@
 import numpy as np
+from scipy.optimize import root
 from scipy import sparse
 from Mesh import Mesh 
 # This class constructs the functions to handle the staggered finite volume methods.
@@ -15,9 +16,9 @@ class StaggeredFV:
         self.z_cell        = self.mesh.z_cell
         self.z_face        = self.mesh.z_face
         self.D_faces       = None                #This computes the finite differences of quant. in faces
-        #self.D_cells       = None                #This computes the finite differences of quant. in cells.
+        self.D_cells       = None                #This computes the finite differences of quant. in cells.
         self.Construct_D_matrices()              #Construct the differentiation matrices
-    # Construct the matrix that differentiates d(VW)/dz for quantities  (Assuming Drichlet BC) t
+    # Construct the matrix that differentiates d(VW)/dz for quantities  (Assuming periodic BC)
     # defined on the center cells.
     def Construct_D_weight(self, V):
         " Construct D_F"
@@ -35,7 +36,7 @@ class StaggeredFV:
         col         = np.concatenate((idz, idz + 1))
         data        = np.repeat([-1, 1], self.mesh.Nz)/self.dz
         self.D_faces= sparse.coo_matrix((data, (row, col)), shape=(self.Nz, self.N_faces)).tocsr()
-        #ßself.D_cells= self.Construct_D_weight(np.ones_like(self.z_cell))
+        self.D_cells= self.Construct_D_weight(np.ones_like(self.z_cell))
     # Interpolate a function at the cell center of the cells.
     # This will be used for initialization of:
     # *energy Er.
@@ -63,11 +64,10 @@ class StaggeredFV:
     # defined on the interior cells and computes d(VW)/dz 
     # It is defined on the faces of the mesh. FOR NOW WE ARE ASSUMING PERIODIC BC
     #========================================
-    def grad_int(self,W, W_left, W_right):
-        dWdz       = np.zeros(self.N_faces)
-        dWdz[0]    = (W[0]-W_left)/self.dz
-        dWdz[1:-1] = (W[1:]-W[:-1])/self.dz 
-        dWdz[-1]   = (W_right-W[-1])/self.dz
+    def grad_int(self,W, W_L, W_R):
+        dWdz     = self.D_cells @ W 
+        dWdz[0]    = 2.0*(W[0]-W_L)/self.dz
+        dWdz[-1]   = 2.0*(W_R-W[-1])/self.dz
         return dWdz
     #===================================================
     # Other functionality here.

@@ -3,16 +3,26 @@ import numpy as np
 class Quadrature:
     """
     Constructs the quadrature class for the discrete ordinates method.
+    We are going to use a double-Gauss quadrature.
     """
     def __init__(self, N_mu):
         self.N_mu = N_mu 
         # Compute the quadrature points and weights using Gauss-Legendre quadrature.
-        self.mu, self.w   = np.polynomial.legendre.leggauss(self.N_mu) 
-
+        self.mu, self.w   = self.Construct_Double_Gauss_Q()
         # Initialize matrices used for computing moments and projections 
 
         self.C, self.Proj = self.Initialize_Matrices()
-    
+    # Constructs the double Gauss quadrature with N_mu/2 nodes in each half.
+    def Construct_Double_Gauss_Q(self):
+        if (self.N_mu % 2) != 0:
+            raise ValueError(f"Double-Gauss quadrature requires an even N_mu, got N_mu={self.N_mu}.")
+        else:
+            mu_0, w_0 = np.polynomial.legendre.leggauss(int(0.5*self.N_mu)) 
+            mu_pos = (mu_0+1.0)/2.0
+            mu_neg = -mu_pos
+            mu = np.concatenate([mu_neg,mu_pos])
+            w  = np.concatenate([0.5*w_0,0.5*w_0])
+            return mu, w
     def Initialize_Matrices(self):
         """
         Computes matrices C and Proj that allows us to compute the moments
@@ -92,5 +102,15 @@ class Quadrature:
         weights_right[mask_neg] = self.w[mask_neg]*squared_mu[mask_neg]
         # Compute the Eddington factor as a weighted sum of the left and right weights.
         return weights_left @ rho_left + weights_right @ rho_right
-        
-        
+    
+    def Enforce_Moments(self, rho, target):
+        """
+        Returns a corrected version of rho whose zeroth and first moments
+        (as computed by Compute_Moments) exactly equal `target = [E_target, F_target]`.
+        Uses the minimum weighted-norm correction, consistent with Project_Residual.
+        """
+        Omega_inv     = np.diag(1.0 / self.w)
+        gram_matrix   = self.C @ Omega_inv @ self.C.T
+        correction_map = Omega_inv @ self.C.T @ np.linalg.inv(gram_matrix)  # (N_mu, 2)
+        current_moments = self.C @ rho
+        return rho + correction_map @ (np.asarray(target) - current_moments)

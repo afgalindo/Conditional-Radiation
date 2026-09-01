@@ -1,4 +1,5 @@
 import numpy as np
+from types import SimpleNamespace
 from scipy import sparse
 from scipy.optimize import fsolve
 from scipy.optimize import newton
@@ -9,7 +10,7 @@ from scipy.interpolate import CubicSpline
 #the moment-temperature system, given lagged Eddington factor Edd and the Temperaturature.
 
 class TimeIntegration_Implicit:
-    def __init__(self, quadrature, mesh, staggered_fv, epsilon, Cv, T_incoming, T_init, sigma):
+    def __init__(self, quadrature, mesh, staggered_fv, epsilon, Cv, T_incoming, T_initial,sigma):
         self.quadrature   = quadrature
         self.mu           = self.quadrature.mu
         self.N_mu         = quadrature.N_mu
@@ -24,16 +25,22 @@ class TimeIntegration_Implicit:
         self.Cv           = Cv
         self.sigma        = sigma #Cross-section
         self.T_in         = T_incoming # Incoming temperature for boundary conditions
-        self.T_0          = T_init # Initial temperature for the problemß
+        self.T_0          = T_initial  # Just pass it as a constant.
         # Matrices required for Backward Euler Implicit Time Integration
         self.D_E          = self.staggered_fv.D_faces/self.eps  # Derivative matrix for the energy equation.  
         # Tolerance for nonlinear solvers
-        self.nonlinear_solver_tol = 1e-6
-        self.abs_tol              = 1e-12 # To unstuck the solver.
-    def compute_dt(self, current_time, Time):
-       # Warning: with the 1/eps^2 scaling in your residuals, 
-       # you may need an even smaller CFL (e.g., cfl * eps**2)  
-       dt = 0.1*self.dz
+        self.nonlinear_solver_tol = 1e-12
+        self.abs_tol              = 1e-6 # To unstuck the solver.
+
+    # Helper to build boundary conditions.
+    def make_BC(self, rho_L, rho_R, E_L, E_R, F_L, F_R, Edd_L, Edd_R):
+            return SimpleNamespace(rho_L=rho_L, rho_R=rho_R, E_L=E_L, E_R=E_R,
+                                F_L=F_L, F_R=F_R, Edd_L=Edd_L, Edd_R=Edd_R)
+    # Compute time step
+    def compute_dt(self,T,current_time, Time):
+  
+       sig_max = np.max(self.sigma(T))
+       dt = 0.1*self.dz**2*sig_max
        if current_time + dt > Time:
            dt = Time - current_time
        return dt
@@ -47,7 +54,7 @@ class TimeIntegration_Implicit:
         res_Er    = self.staggered_fv.L2_norm_center(Er_new-Er_old)
         res_T     = self.staggered_fv.L2_norm_center(T_new-T_old)
         return np.sqrt(res_rho**2+res_Er**2+res_T**2)
-
+   
     # Enforces the invariant conservation modifying the residual 
     # of the previous time step.
     def Invariance_Conservation(self, rho, rho_prev):
@@ -56,9 +63,6 @@ class TimeIntegration_Implicit:
         dL        = self.quadrature.Project_Residual(dL)
         rho       = rho_prev+dL
         return rho
-
-    
-        #==================================================
 
     def construct_sparse_M_D(self, Edd, T, dt):
         """
@@ -76,15 +80,13 @@ class TimeIntegration_Implicit:
         # Compute opacity
         #=====================================
         sigma_T        = self.sigma(T)
-        #idz_faces      = np.arange(self.N_faces)
-        # Periodic boundary condition assumed below.
-        #sigma_half     = 0.5*(sigma_T[idz_faces % self.Nz]+sigma_T[(idz_faces-1)%self.Nz]) #Normal average here.
-        sigma_half       = np.zeros(self.N_faces)
-        sigma_half[0]    = 2.0/(1/self.sigma(self.T_in)+1/sigma_T[0]) # Harmonic average for the left boundary.
-        sigma_half[-1]   = 2.0/(1/sigma_T[-1]+1/self.sigma(self.T_0)) # Harmonic average for the right boundary.
+        idz_faces      = np.arange(self.N_faces)
+        # Dirichlert boundary condition assumed below.
+        sigma_half     = np.zeros(self.N_faces)
         sigma_half[1:-1] = 2.0/(1/sigma_T[:-1]+1/sigma_T[1:]) # Harmonic average for the interior faces.
+        #sigma_half[1:-1]   = 0.5*(sigma_T[:-1]+sigma_T[1:]) # Regular average  
         #====================================
-        " Construct M_E"    
+        " Construct M_E"
         #=====================================
         # M_E: Mass matrix for the energy equation
         # Interior block: diagonal entries (1/dt + sigma/eps^2)
@@ -105,14 +107,17 @@ class TimeIntegration_Implicit:
   
         row_F  = range(self.N_faces)
         col_F  = range(self.N_faces)
-        data_F = 1.0 / dt + sigma_half/self.eps**2
+        data_F = np.zeros(self.N_faces)
+        data_F[0]    = 1.0
+        data_F[-1]   = 1.0
+        data_F[1:-1] = 1.0 / dt + sigma_half[1:-1]/self.eps**2
         M_F = sparse.coo_matrix((data_F, (row_F, col_F)), shape= (self.N_faces, self.N_faces)).tocsr()
 
         #================================
         # Construct the sparse derivative matrix D_F for the flux equation.
         #================================
         " Construct D_F"
-        D_F      = self.staggered_fv.Construct_D_weight(Edd)
+        D_F      = self.staggered_fv.Construct_D_weight(Edd)/self.eps
         return M_E, M_F, M_T, D_F
     
     def construct_sparse_dB(self, T_old, dt):
@@ -132,64 +137,26 @@ class TimeIntegration_Implicit:
         data_dB_P = self.Cv/dt+ data_dB 
         dB_P = sparse.coo_matrix((data_dB_P, (row_dB, col_dB)), shape=(self.Nz, self.Nz)).tocsr()
         return  dB, dB_P
-    
-    # Computes the Boundary conditions for the Marshak wave problem. 
-    # This is used throughout the time integration process.
-    def compute_BC(self, rho_pl, rho_mr):
-        """
-        This function computes the boundary conditions for the Marshak wave problem.
-        It will use the values of the conditional distribution from the previous iteration.
-        These are computed of course 
-
-        rho_pl: The values of the conditional distribution at the left boundary for the positive mu's.
-        rho_mr: The values of the conditional distribution at the right boundary for the negative mu's.
-        Non-used values are zero. 
-        """
-        I, J = self.quadrature.integrate_negative_angle(rho_pl)
-        K, L = self.quadrature.integrate_positive_angle(rho_mr)
-        denl  = 1.0-I+1.5*J
-        E_pl = (0.5*self.T_in**4)*(I-1.5*J-0.75)/denl
-        E_ml = 0.5*self.T_in**4
-        E_left = E_pl+E_ml
-        F_pl = (self.T_in**4)*(-0.25*I+0.625*J+0.25)/denl
-        F_ml = 0.25*self.T_in**4
-        F_left = F_pl+F_ml
-        denr = 1-K-1.5*L
-        E_mr = (0.5*self.T_0**4)*(K+1.5*L-0.75)/denr
-        E_pr = 0.5*self.T_0**4
-        E_right = E_mr+E_pr
-        F_mr = (self.T_0**4)*(0.25*K+0.625*L-0.25)/denr
-        F_pr = -0.25*self.T_0**4
-        F_right = F_mr+F_pr
-        # Compute the new values of the conditional distribution at the boundaries.
-        new_rho_ml = np.zeros(self.N_mu)
-        new_rho_pr = np.zeros(self.N_mu)
-        for m in range(self.N_mu):
-            if self.mu[m] >= 0:
-                new_rho_ml[m] = 0.5*(self.T_in**4-3*self.mu[m]*F_left)/E_left
-            else:
-                new_rho_pr[m] = 0.5*(self.T_0**4-3*self.mu[m]*F_right)/E_right
-
-        Edd_left  = self.quadrature.Eddington_Factor_Boundary(new_rho_ml,rho_pl)
-        Edd_right = self.quadrature.Eddington_Factor_Boundary(rho_mr,new_rho_pr)
-        return E_left, E_right, F_left, F_right, new_rho_ml, new_rho_pr, Edd_left, Edd_right
-    
-
-    #=========================================
-    # Computes  the source term for the moment-temperature system.
-    #=========================================
-    
+    #==================================================
+    #= Computes the source term for the moment-temperature system. =
+    #==================================================
+    # Source terms for E and T. Since this will be constant during the iteration process, we can compute it once and pass it to the iterative solver.
     def compute_source(self, E, F, T,dt):
         # Compute the source term for the energy equation       
-        q_E = E/dt 
-        # Compute the source term for the flux equation
-        q_F     = F/dt
-        # q_F[0]  += Edd_left*E_left/(self.eps*self.dz) # Boundary values included.
-        # q_F[-1] -= Edd_right*E_right/(self.eps*self.dz) # Boundary values included.
-        # Compute the source term for the temperature equation
-        q_T = self.Cv*T/dt 
+        q_E       = E/dt 
+        q_F       = np.zeros(self.N_faces) # This will be updated at each iteration since it depends on the implicit BC.
+       #Initial Guess of course is gonna be given by the previous time step.
+        q_F[0]    = F[0]
+        q_F[-1]   = F[-1]
+        q_F[1:-1] = F[1:-1]/dt
+        q_T       = self.Cv*T/dt 
         return q_E, q_F, q_T
-
+    # Source for F. This source needs to be computed at each iteration since it depends on the implicit BC.
+    def update_source_F(self, q_F,F_L,F_R):
+        q_F[0]    = F_L
+        q_F[-1]   = F_R
+        return q_F
+    # ==================================================
     def solve_T(self, M_T, E_new, T_old, q_T,dt):
         sigma_T = self.sigma(T_old)
         rhs     = M_T @ E_new + q_T
@@ -205,12 +172,10 @@ class TimeIntegration_Implicit:
         # Invert diagonals onces
         M_F_inv  = sparse.diags(1.0 / M_F.diagonal(),  format='csr')
         dB_P_inv = sparse.diags(1.0 / dB_P.diagonal(), format='csr')
-    
-        #q_E, q_F, q_T = self.compute_source(E_prev, F_prev, T_prev, dt) #Computes the source term.
-    
+        
         S   = M_E - self.D_E @ M_F_inv @ D_F - dB @ dB_P_inv @ M_T   # This is the Schur complement.
         sigma_T   = self.sigma(T_old)
-        rhs = (q_E+sigma_T*T_old**4/self.eps**2) - self.D_E @ M_F_inv @ q_F - dB @ dB_P_inv @ (q_T-(self.Cv*T_old/dt+sigma_T*T_old**4/self.eps**2))   # RHS aof the Schur complement.
+        rhs = (q_E+sigma_T*T_old**4/self.eps**2) - self.D_E @ M_F_inv @ q_F + dB @ dB_P_inv @ (q_T-(self.Cv*T_old/dt+sigma_T*T_old**4/self.eps**2))   # RHS aof the Schur complement.
     
         E_new = spsolve(S, rhs)
         F_new = M_F_inv @ (q_F - D_F @ E_new)
@@ -220,7 +185,6 @@ class TimeIntegration_Implicit:
     def Backward_Euler_moment_temperature(self, Edd_old, Er, T, q_E, q_F, q_T, dt):
         Er_old = Er
         T_old  = T
-        
         #=========================================================================
         # Perform one iteration to compute the reference.
         #=========================================================================
@@ -230,10 +194,11 @@ class TimeIntegration_Implicit:
         Er_error = self.staggered_fv.L2_norm_center(Er_new - Er_old)
         T_error  = self.staggered_fv.L2_norm_center(T_new - T_old)
         res_0 = np.sqrt(Er_error**2 + T_error**2)  
+        #('residual', res_0)
         #============================================================================
         Er_old = Er_new
         T_old  = T_new
-
+        # Update 
         while (True):
             M_E, M_F, M_T, D_F = self.construct_sparse_M_D(Edd_old, T_old, dt)
             Er_new, F_new, T_new = self.moment_temp_iteration(M_E, M_F, M_T, D_F, T_old, q_E, q_F, q_T, dt)
@@ -242,7 +207,6 @@ class TimeIntegration_Implicit:
             Er_error = self.staggered_fv.L2_norm_center(Er_new - Er_old)
             T_error  = self.staggered_fv.L2_norm_center(T_new - T_old)
             Indicator = np.sqrt(Er_error**2 + T_error**2)  
-
             if Indicator < self.nonlinear_solver_tol * res_0 or Indicator < self.abs_tol:
                 break
          
@@ -253,24 +217,28 @@ class TimeIntegration_Implicit:
 
 
     # Implicit solve SL method
-    def Semi_Lagrangian_Implicit(self, rho, Edd, Er, F, T_old, T ,dt, rho_left, rho_right, Edd_left, Edd_right, E_left, E_right):
+    # sig_ lag is the lagged oppacity at time $n$ # Put it back again later.
+    def Semi_Lagrangian_Implicit(self, rho, Edd, Er, F, T, T_old ,dt, bc):
         """
         Solves rho_t + mu*rho_z = Source. Implicitly.
         Note: This is for periodic BC.
         rho: matrix of shape (N_mu, N_z)
         """
+
+        #===================================
         rho_next = np.zeros_like(rho)
         rho_     = np.zeros_like(rho) # The values of rho at the departure point.
+        L                 = self.mesh.interval_length
         # We want to update the interior cells
         z_cell            = self.mesh.z_cell
         z_face            = self.mesh.z_face
         # Computing quantities to compute the Source term.
-        dErdz             = self.staggered_fv.grad_int(Er,E_left,E_right)
-        dEdd_Erdz         = self.staggered_fv.grad_int(Edd*Er,Edd_left*E_left,Edd_right*E_right)
+        dErdz             = self.staggered_fv.grad_int(Er, bc.E_L, bc.E_R)
+        dEdd_Erdz         = self.staggered_fv.grad_int(Edd*Er, bc.Edd_L*bc.E_L, bc.Edd_R*bc.E_R)
         dFdz              = self.staggered_fv.grad_face(F)          
-        sig_              = self.sigma(T_old)
-        dErdz_            = np.interp(z_cell, z_face,dErdz)
-        dEdd_Erdz_        = np.interp(z_cell, z_face,dEdd_Erdz)
+        sig_       = self.sigma(T_old)
+        dErdz_     = np.interp(z_cell, z_face,dErdz)
+        dEdd_Erdz_ = np.interp(z_cell, z_face,dEdd_Erdz)
         # Useful value here
         Er_tim_eps= self.eps*Er
         for m in range(self.N_mu):
@@ -279,17 +247,19 @@ class TimeIntegration_Implicit:
             # Sweep positive values first
             if self.mu[m] >= 0:
                 # Velocity is mu[m] / epsilon (if you are solving the epsilon-scaled eqn)
-                rho_extended = np.concatenate(([rho_left[m]], rho[m, :]))
+                rho_extended = np.concatenate(([bc.rho_L[m]], rho[m, :]))
                 ind_bc          = z_departure < self.mesh.left_boundary # Indeces where the departure point is outside the domain.
                 ind_int         = z_departure >= self.mesh.left_boundary # Indeces where the departure point is inside the domain.
-                rho_[m,ind_bc]  = rho_left[m]  # Enforce left boundary condition
+                rho_[m,ind_bc]  = bc.rho_L[m]  # Enforce left boundary condition
                 rho_[m,ind_int] = np.interp(z_departure[ind_int], self.mesh.z_left_ext, rho_extended)  # Use regular 1d interpolation   
             else:
-                rho_extended    = np.concatenate((rho[m, :],[rho_right[m]]))
+                rho_extended    = np.concatenate((rho[m, :],[bc.rho_R[m]]))
                 ind_bc          = z_departure > self.mesh.right_boundary # Indeces where the departure point is outside the domain.
                 ind_int         = z_departure <= self.mesh.right_boundary # Indeces where the departure point is inside the domain.
-                rho_[m,ind_bc]  = rho_right[m]  # Enforce right boundary condition
+                rho_[m,ind_bc]  = bc.rho_R[m]  # Enforce right boundary condition
                 rho_[m,ind_int] = np.interp(z_departure[ind_int], self.mesh.z_right_ext, rho_extended)  # Use regular 1d interpolation
+
+            
             Sigma_1 = ((dFdz-self.mu[m]*dErdz_)-sig_*T**4/self.eps)/Er_tim_eps
             Sigma_2 = (0.5*sig_*T**4/self.eps+1.5*self.mu[m]*(dEdd_Erdz_-self.mu[m]*dFdz))/Er_tim_eps
             
@@ -297,9 +267,63 @@ class TimeIntegration_Implicit:
        
         return rho_next
 
+     # Computes the Boundary conditions for the Marshak wave problem. 
+        # This is used throughout the time integration process.
+        
+    def Compute_MW_BC(self, rho):
+            """
+            This function computes the boundary conditions for the Marshak wave problem.
+            It will use the values of the conditional distribution from the previous iteration. 
+            These are computed of course 
     
-    def Full_Iterative_Bacward_Euler(self,rho,Er,F,T,dt):
+            rho: Are the conditional distribution values.
+            """
+            rho_pl = 1.5*rho[:,0]  - 0.5*rho[:,1]
+            rho_mr = 1.5*rho[:,-1] - 0.5*rho[:,-2]
+            
+            I, J = self.quadrature.integrate_negative_angle(rho_pl)
+            #print('I',I)
+            #print('J',J)
+            K, L = self.quadrature.integrate_positive_angle(rho_mr)
+            denl  = 1.0-I+1.5*J
+            E_pl = (0.5*self.T_in**4)*(I-1.5*J-0.75)/denl
+            #print('E_pl=',E_pl)
+            E_ml = 0.5*self.T_in**4
+            #print('E_ml=',E_ml)
+            E_L = E_pl+E_ml
+            F_pl = (self.T_in**4)*(-0.25*I+0.625*J+0.25)/denl
+            #print("F_pl=",F_pl)
+            F_ml = 0.25*self.T_in**4
+            #print("F_ml=",F_ml)
+            F_L= F_pl+F_ml
+            denr = 1-K-1.5*L
+            E_mr = (0.5*self.T_0**4)*(K+1.5*L-0.75)/denr
+            #print('E_mr=',E_mr)
+            E_pr = 0.5*self.T_0**4
+            #print('E_pr=',E_pr)
+            E_R = E_mr+E_pr
+            F_mr = (self.T_0**4)*(0.25*K+0.625*L-0.25)/denr
+            #print('F_mr=',F_mr)
+            F_pr = -0.25*self.T_0**4
+            #print('F_pr=',F_mr)
+    
+            F_R = F_mr+F_pr
+            # Compute the new values of the conditional distribution at the boundaries.
+            rho_L = np.zeros(self.N_mu)
+            rho_R = np.zeros(self.N_mu)
+            for m in range(self.N_mu):
+                if self.mu[m] >= 0:
+                    rho_L[m] = 0.5*(self.T_in**4-3*self.mu[m]*F_L)/E_L
+                else:
+                    rho_R[m] = 0.5*(self.T_0**4-3*self.mu[m]*F_R)/E_R
+    
+            Edd_L  = self.quadrature.Eddington_Factor_Boundary(rho_L,rho_pl)
+            Edd_R = self.quadrature.Eddington_Factor_Boundary(rho_mr,rho_R)
+    
+            bc_new = self.make_BC(rho_L,rho_R,E_L,E_R,F_L,F_R,Edd_L,Edd_R)
+            return bc_new
 
+    def Full_Iterative_Bacward_Euler(self, rho, Er, F, T, bc, dt):
         """
         Fully iterative Bacward Euler time evolution.
         """
@@ -309,114 +333,69 @@ class TimeIntegration_Implicit:
         q_E, q_F, q_T = self.compute_source(Er, F, T, dt)
 
         # Iteration initialization.
-
         rho_old = rho
         Er_old  = Er
+        F_old   = F
         T_old   = T
+        bc_old  = bc
 
-        # Perform one iteration to store residual.
-        #============================================================================================================================
-        Edd_old  = self.quadrature.Eddington_Factor_Periodic(rho_old)
-        Er_new, F_new, T_new = self.Backward_Euler_moment_temperature(Edd_old, Er_old, T_old,q_E, q_F, q_T,dt)
-        rho_new   = self.Semi_Lagrangian_Implicit(rho, Edd_old, Er_new, F_new, T_new ,dt) # 
-        # Invariant preservation routines here
-        rho_new = self.Invariance_Conservation(rho_new,rho)
-        res_0   = self.Compute_Indicator(rho_new,Er_new,T_new,rho_old,Er_old,T_old)
-        #print("res",res_0)
-        #============================================================================================================================
-        # Update values of the iteration.
-        #============================================================================================================================
-        rho_old   = rho_new
-        Er_old    = Er_new
-        T_old     = T_new
-        #============================================================================================================================
-        while(True):
-            Edd_old  = self.quadrature.Eddington_Factor_Periodic(rho_old)
-            Er_new, F_new, T_new = self.Backward_Euler_moment_temperature(Edd_old, Er_old, T_old,q_E, q_F, q_T,dt)
-            rho_new   = self.Semi_Lagrangian_Implicit(rho, Edd_old, Er_new, F_new, T_new ,dt) # 
-            # Invariant preservation routines here
-            rho_new = self.Invariance_Conservation(rho_new,rho)
+        it = 0
+        res_0 = None
+        while True:
+            it += 1
+            Edd_old = self.quadrature.Eddington_Factor(rho_old)
+            # Enforce boundary conditions on the source of F.
+            q_F = self.update_source_F(q_F, bc_old.F_L, bc_old.F_R)
+            # Evolve moments.
+            Er_new, F_new, T_new = self.Backward_Euler_moment_temperature(Edd_old, Er_old, T_old, q_E, q_F, q_T, dt)
+            rho_new = self.Semi_Lagrangian_Implicit(rho, Edd_old, Er_new, F_new, T_new, T_old, dt,bc_old)
+            # Invariant preservation routines here.
+            rho_new = self.Invariance_Conservation(rho_new, rho)
+            bc_new  = self.Compute_MW_BC(rho_new)
             # Computes indicator to check convergence.
-            Indicator=self.Compute_Indicator(rho_new,Er_new,T_new,rho_old,Er_old,T_old)
-            if Indicator < self.nonlinear_solver_tol*res_0 or Indicator < self.abs_tol:
+            Indicator = self.Compute_Indicator(rho_new, Er_new, T_new, rho_old, Er_old, T_old)
+            if it == 1:
+                # First pass: nothing to compare against yet -- this becomes the reference residual.
+                res_0 = Indicator
+            elif Indicator < self.nonlinear_solver_tol * res_0 or Indicator < self.abs_tol:
                 break
-            # Update the values of the iteration
-            rho_old   = rho_new
-            Er_old    = Er_new
-            T_old     = T_new
-        
+
+            # Update the values of the iteration.
+            rho_old = rho_new
+            Er_old  = Er_new
+            F_old   = F_new
+            T_old   = T_new
+            bc_old  = bc_new
+
         rho_next = rho_new
         Er_next  = Er_new
         F_next   = F_new
         T_next   = T_new
-        return rho_next, Er_next, F_next, T_next
-    
-    def Full_Iterative_Midpoint(self,rho,Er,F,T, dt):
-
+        bc_next  = bc_new
+        return rho_next, Er_next, F_next, T_next, bc_next
+        
+    def Full_Iterative_Midpoint(self, rho, Er, F, T, bc, dt):
         """
-        Fully iterative Midpoint
+        Fully iterative Midpoint.
         """
-
         dt_half = 0.5*dt
-        # rho will stay the same during the iteration process.
-        # Compute sources for the moment-temperature system
-        # which will stay the same through the whole iterative process.
-        q_E, q_F, q_T = self.compute_source(Er, F, T, dt_half)
+        # Peform half a Bacward Euler step:
+        rho_new, Er_new, F_new, T_new, bc_new = self.Full_Iterative_Bacward_Euler(rho,Er,F,T,bc,dt_half)
+        #===================
+        # Last step
+        #===================
+        Er_next        = 2.0*Er_new - Er
+        F_next         = 2.0*F_new -  F
+        T_next         = 2.0*T_new - T
+        rho_next       = 2.0*rho_new - rho
+        bc_next        = self.make_BC(2.0*bc_new.rho_L-bc.rho_L,
+                                      2.0*bc_new.rho_R-bc.rho_R,
+                                      2.0*bc_new.E_L-bc.E_L,
+                                      2.0*bc_new.E_R-bc.E_R,
+                                      2.0*bc_new.F_L-bc.F_L,
+                                      2.0*bc_new.F_R-bc.F_R,
+                                      2.0*bc_new.Edd_L-bc.Edd_L,
+                                      2.0*bc_new.Edd_R-bc.Edd_R)
 
-        # Iteration initialization.
-
-        rho_old = rho
-        Er_old  = Er
-        T_old   = T
-
-        # Perform one iteration to store residual.
-        #============================================================================================================================
-        Edd_old  = self.quadrature.Eddington_Factor_Periodic(rho_old)
-        Er_new, F_new, T_new = self.Backward_Euler_moment_temperature(Edd_old, Er_old, T_old,q_E, q_F, q_T,dt_half)
-        rho_new  = self.Semi_Lagrangian_Implicit(rho, Edd_old, Er_new, F_new, T_old, T_new ,dt_half) # 
-        #============================================================================================================================
-        # Invariant preservation routines here
-        #rho_new = self.Invariance_Conservation(rho_new,rho)
-        #=================================================================================================================
-        Er_new  = 2.0*Er_new-Er
-        F_new   = 2.0*F_new-F
-        T_new   = 2.0*T_new-T
-        rho_new = 2.0*rho_new - rho
-        #=========================================================================
-        res_0   = self.Compute_Indicator(rho_new,Er_new,T_new,rho_old,Er_old,T_old)
-        #print("res",res_0)
-        #============================================================================================================================
-        # Update values of the iteration.
-        #============================================================================================================================
-        rho_old   = rho_new
-        Er_old    = Er_new
-        T_old     = T_new
-        #============================================================================================================================
-        while(True):
-            Edd_old  = self.quadrature.Eddington_Factor_Periodic(rho_old)
-            Er_new, F_new, T_new = self.Backward_Euler_moment_temperature(Edd_old, Er_old, T_old,q_E, q_F, q_T,dt_half)
-            rho_new   = self.Semi_Lagrangian_Implicit(rho, Edd_old, Er_new, F_new, T_old, T_new ,dt_half) # 
-            # Invariant preservation routines here
-            #rho_new = self.Invariance_Conservation(rho_new,rho)
-            #=============================
-            # Last step
-            #=============================
-            Er_new  = 2.0*Er_new - Er
-            F_new   = 2.0*F_new  - F
-            T_new   = 2.0*T_new - T
-            rho_new = 2.0*rho_new - rho
-            # Computes indicator to check convergence.
-            Indicator=self.Compute_Indicator(rho_new,Er_new,T_new,rho_old,Er_old,T_old)
-            if Indicator < self.nonlinear_solver_tol*res_0 or Indicator < self.abs_tol:
-                break
-            # Update the values of the iteration
-            rho_old   = rho_new
-            Er_old    = Er_new
-            T_old     = T_new
+        return rho_next, Er_next, F_next, T_next, bc_next
         
-        rho_next = rho_new
-        Er_next  = Er_new
-        F_next   = F_new
-        T_next   = T_new
-        return rho_next, Er_next, F_next, T_next
-

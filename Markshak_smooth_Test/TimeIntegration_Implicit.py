@@ -31,10 +31,9 @@ class TimeIntegration_Implicit:
         self.nonlinear_solver_tol = 1e-12
         self.abs_tol              = 1e-6 # To unstuck the solver.
     def compute_dt(self,T,current_time, Time):
-       # Warning: with the 1/eps^2 scaling in your residuals, 
-       # you may need an even smaller CFL (e.g., cfl * eps**2)  
-       #sig_min = np.max(self.sigma(T))
-       dt = 0.1*self.dz**2
+  
+       sig_min = np.max(self.sigma(T))
+       dt = 0.1*self.dz**2#*sig_min
        if current_time + dt > Time:
            dt = Time - current_time
        return dt
@@ -51,48 +50,23 @@ class TimeIntegration_Implicit:
     # Computes the Boundary conditions for the Marshak wave problem. 
     # This is used throughout the time integration process.
     
-    def Compute_MW_BC(self, rho):
-        """
-        This function computes the boundary conditions for the Marshak wave problem.
-        It will use the values of the conditional distribution from the previous iteration.
-        These are computed of course 
-
-        rho: Are the conditional distribution values.
-        """
-
-        # First we perform a zero order extrapolation for the interior values
-        # at the boundaries.
-        # An higher order extrapolation can be done too.
-        rho_pl = rho[:,0]  # Interior left values at the boundary.
-        rho_mr = rho[:,-1] # Interior right values at the boundary.
-        I, J = self.quadrature.integrate_negative_angle(rho_pl)
-        K, L = self.quadrature.integrate_positive_angle(rho_mr)
-        denl  = 1.0-I+1.5*J
-        E_pl = (0.5*self.T_in**4)*(I-1.5*J-0.75)/denl
-        E_ml = 0.5*self.T_in**4
-        E_L = E_pl+E_ml
-        F_pl = (self.T_in**4)*(-0.25*I+0.625*J+0.25)/denl
-        F_ml = 0.25*self.T_in**4
-        F_L= F_pl+F_ml
-        denr = 1-K-1.5*L
-        E_mr = (0.5*self.T_0**4)*(K+1.5*L-0.75)/denr
-        E_pr = 0.5*self.T_0**4
-        E_R = E_mr+E_pr
-        F_mr = (self.T_0**4)*(0.25*K+0.625*L-0.25)/denr
-        F_pr = -0.25*self.T_0**4
-        F_R = F_mr+F_pr
-        # Compute the new values of the conditional distribution at the boundaries.
-        rho_L = np.zeros(self.N_mu)
-        rho_R = np.zeros(self.N_mu)
-        for m in range(self.N_mu):
-            if self.mu[m] >= 0:
-                rho_L[m] = 0.5*(self.T_in**4-3*self.mu[m]*F_L)/E_L
-            else:
-                rho_R[m] = 0.5*(self.T_0**4-3*self.mu[m]*F_R)/E_R
-
-        Edd_L  = self.quadrature.Eddington_Factor_Boundary(rho_L,rho_pl)
-        Edd_R = self.quadrature.Eddington_Factor_Boundary(rho_mr,rho_R)
-        return rho_L, rho_R, E_L, E_R, F_L, F_R, Edd_L, Edd_R 
+    def Compute_BC(self, rho, t):
+        rho_pl  = 1.5*rho[:,0] - 0.5*rho[:,1]
+        rho_mr  = 1.5*rho[:,-1]-0.5*rho[:,-2]
+        # E_L   = 2.0
+        # E_R   = E_L
+        # if t==0.0:
+        #     F_L = 0.0
+        # else:
+        #     F_L   = 0.4*(t*np.cos(t)-np.sin(t))/t**2
+        # F_R   = F_L
+        # I_L   = 1.0+0.2*np.sin(-self.mu*t)
+        # rho_L = (I_L-1.5*self.mu*F_L)/E_L
+        # rho_R = rho_L
+        # Edd_L  = self.quadrature.Eddington_Factor_Boundary(rho_L,rho_pl)
+        # Edd_R = self.quadrature.Eddington_Factor_Boundary(rho_mr,rho_R)
+        E_L = self.T_in**4/2
+        return rho_L, rho_R, E_L, E_R, F_L, F_R, Edd_L, Edd_R
     # Enforces the invariant conservation modifying the residual 
     # of the previous time step.
     def Invariance_Conservation(self, rho, rho_prev):
@@ -121,8 +95,8 @@ class TimeIntegration_Implicit:
         idz_faces      = np.arange(self.N_faces)
         # Dirichlert boundary condition assumed below.
         sigma_half     = np.zeros(self.N_faces)
-        sigma_half[1:-1] = 2.0/(1/sigma_T[:-1]+1/sigma_T[1:]) # Harmonic average for the interior faces.
-        #sigma_half      = 2.0/(1/sigma_T[idz_faces % self.Nz]+1/sigma_T[(idz_faces-1)%self.Nz]) # Harmonic average fancier.
+        #sigma_half[1:-1] = 2.0/(1/sigma_T[:-1]+1/sigma_T[1:]) # Harmonic average for the interior faces.
+        sigma_half      = 0.5*(sigma_T[idz_faces % self.Nz]+sigma_T[(idz_faces-1)%self.Nz]) # Harmonic average fancier.
         #====================================
         " Construct M_E"
         #=====================================
@@ -213,7 +187,7 @@ class TimeIntegration_Implicit:
         
         S   = M_E - self.D_E @ M_F_inv @ D_F - dB @ dB_P_inv @ M_T   # This is the Schur complement.
         sigma_T   = self.sigma(T_old)
-        rhs = (q_E+sigma_T*T_old**4/self.eps**2) - self.D_E @ M_F_inv @ q_F - dB @ dB_P_inv @ (q_T-(self.Cv*T_old/dt+sigma_T*T_old**4/self.eps**2))   # RHS aof the Schur complement.
+        rhs = (q_E+sigma_T*T_old**4/self.eps**2) - self.D_E @ M_F_inv @ q_F + dB @ dB_P_inv @ (q_T-(self.Cv*T_old/dt+sigma_T*T_old**4/self.eps**2))   # RHS aof the Schur complement.
     
         E_new = spsolve(S, rhs)
         F_new = M_F_inv @ (q_F - D_F @ E_new)
@@ -304,7 +278,7 @@ class TimeIntegration_Implicit:
         return rho_next
 
     
-    def Full_Iterative_Bacward_Euler(self,rho,Er,F,T,dt):
+    def Full_Iterative_Bacward_Euler(self,rho,Er,F,T,t,dt):
 
         """
         Fully iterative Bacward Euler time evolution.
@@ -323,7 +297,7 @@ class TimeIntegration_Implicit:
         Edd_old  = self.quadrature.Eddington_Factor(rho_old)
         #=============================
         # Compute boundary conditions.  # Need to define this function!
-        rho_L, rho_R, E_L, E_R, F_L, F_R, Edd_L, Edd_R = self.Compute_MW_BC(rho_old)
+        rho_L, rho_R, E_L, E_R, F_L, F_R, Edd_L, Edd_R = self.Compute_BC(rho_old,t)
         # print('E_L=',E_L)
         # print('E_R=',E_R)
         # print('F_L=',F_L)
@@ -360,7 +334,7 @@ class TimeIntegration_Implicit:
             # Update q_F using F_L and F_R.
             Edd_old  = self.quadrature.Eddington_Factor(rho_old)
             # Compute boundary conditions. 
-            rho_L, rho_R, E_L, E_R, F_L, F_R, Edd_L, Edd_R = self.Compute_MW_BC(rho_old)
+            rho_L, rho_R, E_L, E_R, F_L, F_R, Edd_L, Edd_R = self.Compute_BC(rho_old,t)
             # Enforce boundary conditions on the source of F
             q_F=self.update_source_F(q_F,F_L,F_R)
             # Evolve moments.
