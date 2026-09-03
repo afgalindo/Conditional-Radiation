@@ -70,6 +70,27 @@ class StaggeredFV:
         dWdz[-1]   = 2.0*(W_R-W[-1])/self.dz
         return dWdz
     #===================================================
+    # Slope-limited gradients.
+    #===================================================
+    @staticmethod
+    def minmod(a, b):
+        """Two-argument minmod: smaller-magnitude value if a,b share sign, else 0."""
+        same_sign = (a * b) > 0
+        return np.where(same_sign, np.where(np.abs(a) < np.abs(b), a, b), 0.0)
+
+    def grad_int_limited(self, W, W_L, W_R):
+        """Same as grad_int, but interior face-gradients are minmod-limited
+        against their immediate left/right neighboring face-gradients."""
+        dWdz = self.grad_int(W, W_L, W_R)
+        limited = dWdz.copy()
+        if len(dWdz) >= 3:
+            left   = dWdz[:-2]
+            center = dWdz[1:-1]
+            right  = dWdz[2:]
+            limited[1:-1] = self.minmod(self.minmod(center, left), right)
+        return limited
+
+    #===================================================
     # Other functionality here.
     #===================================================
     def L2_norm_center(self, V):
