@@ -56,16 +56,7 @@ class Kinetic:
         while self.current_time < self.Final_Time:
             dt = self.time_integration.compute_dt(self.T,self.current_time, self.Final_Time)
             print(dt)
-            #self.rho, self.Er, self.F, self.T = self.time_integration.Full_Iterative_Bacward_Euler(self.rho,self.Er,self.F,self.T, dt)
-            self.rho, self.Er, self.F, self.T = self.time_integration.Full_Iterative_Midpoint(self.rho,self.Er,self.F,self.T, dt)            
-            print('min T=',np.min(self.T))
-            #Edd = self.quadrature.Eddington_Factor_Periodic(self.rho)
-            #self.rho   = self.time_integration.Semi_Lagrangian_Evol(self.rho, Edd, self.Er, self.F, self.T ,dt) # Update rho using the semi-Lagrangian method. We can use a larger time step for the evolution of rho since it is not stiff.
-            #Edd = self.quadrature.Eddington_Factor_Periodic(self.rho)
-            #q_E, q_F, q_T = self.time_integration.compute_source(self.Er, self.F, self.T, dt)
-            #self.Er, self.F, self.T = self.time_integration.Backward_Euler_moment_temperature(Edd, self.T, self.Er, self.F, q_E, q_F, q_T,dt)
-            #self.rho   = self.time_integration.Semi_Lagrangian_Implicit(self.rho, Edd, self.Er, self.F, self.T ,dt) # Update rho using the semi-Lagrangian method. We can use a larger time step for the evolution of rho since it is not stiff.
-
+            self.rho, self.Er, self.F, self.T = self.time_integration.Full_Iterative_Bacward_Euler(self.rho,self.Er,self.F,self.T, dt)
             self.current_time += dt
             print(f"Current time: {self.current_time:.4f}") 
         end = timer()

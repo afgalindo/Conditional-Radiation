@@ -19,11 +19,8 @@ def exact_Er(z, t):
         value=2.0+0.4*np.sin(z)*np.sin(t)/t
     return value
 def initial_Er(z):
-    #return exact_Er(z,0)
-    #return np.ones_like(z)*7.716111*10**(-16)
-    return (1+0.2*np.sin(2*np.pi*z))**4
-    #return exact_Er(z, 0.0)
-# Flux data
+    return exact_Er(z,0.0)
+  #Flux data
 def exact_F(z,t):   
     #value = 0.0 
     if t==0:
@@ -33,37 +30,35 @@ def exact_F(z,t):
     return value
     #return np.sin(t/np.sqrt(3))*np.sin(z)/np.sqrt(3) # Only for tests.
 def initial_F(z):
-    return np.zeros_like(z) # Initial flux is zero everywhere.
+    return exact_F(z,0.0) # Initial flux is zero everywhere.
     #return exact_F(z,0.0)
 # Conditional distribution data
 def exact_rho(z, mu, t):
-    #return exact_I(z,mu,t)
     return (exact_I(z, mu, t)-1.5*mu*exact_F(z,t))/exact_Er(z,t)
 
 def initial_rho(z,mu):
-    return 0.5
-    #return exact_rho(z, mu, 0.0)
+    return exact_rho(z, mu, 0.0)
 
 # Temperature data
 def initial_T(z):
-    return 1.0+0.2*np.sin(2.0*pi*z)#np.ones_like(z)#*1.6667*10**(-1) # Initial temperature is 1 everywhere.
+    return np.ones_like(z)#*1.6667*10**(-1) # Initial temperature is 1 everywhere.
 # Physics parameters
 def sigma(T):
-    return np.ones_like(T)*1.0
-    #return np.zeros_like(t) # Opacity is zero for testing purposes.
-    #return 1.0/t**3 # Opacity for Marshak wave problem.
+    #return np.ones_like(T)*1.0
+    return np.zeros_like(T) # Opacity is zero for testing purposes.
+    #return 1.0/T**3 # Opacity for Marshak wave problem.
 if __name__ == "__main__":
     # Final time of the simulation
     Final_Time = 10.0
     # Physical parameters
-    epsilon    = 0.00001#/10.0
+    epsilon    = 1.0
     Cv         = 1.0
     T_incoming = 1.0
     # Phase space parameters
-    N_mu       = 100       # Number of discrete ordinates.
+    N_mu       = 10       # Number of discrete ordinates.
     # Mesh parameters
     z_min      = 0.0       #Left boundary interval
-    z_max      = 1.0#2.0*np.pi    #Right boundary interval
+    z_max      = 2.0*np.pi    #Right boundary interval
     Nz         = 100      #Number of cells
     # QUadrature class
     quadrature = Quadrature(N_mu)
