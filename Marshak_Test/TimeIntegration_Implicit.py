@@ -32,7 +32,7 @@ class TimeIntegration_Implicit:
                                 F_L=F_L, F_R=F_R, Edd_L=Edd_L, Edd_R=Edd_R)
     def compute_dt(self,T,current_time, Time):
        sig_max = np.max(self.sigma(T))
-       dt = 0.1*self.dz**2
+       dt = self.dz**2
        if current_time + dt > Time:
            dt = Time - current_time
        return dt
@@ -232,6 +232,7 @@ class TimeIntegration_Implicit:
             Er_new, F_new, T_new = self.Backward_Euler_moment_temperature(Edd_old, Er_old, T_old, q_E, q_F, q_T, dt)
             rho_new = self.Semi_Lagrangian_Implicit(rho, Edd_old, Er_new, F_new, T_new, T_old, dt,bc_old)
             rho_new = self.Invariance_Conservation(rho_new, rho)
+            #bc_new   = self.Compute_MW_BC(rho_new)
             bc_new  = self.Compute_MW_BC_Alternative(rho_new, Er_new)
             Indicator = self.Compute_Indicator(rho_new, Er_new, T_new, rho_old, Er_old, T_old)
             if it == 1:

@@ -10,7 +10,7 @@ def initial_I(z, mu):
     return np.where((z >= 0) & (z <= 0.5), (1.0**4), (0.1**4))*0.5
 
 def initial_Er(z):
-    return np.ones_like(z)*(0.1)**4
+    return np.ones_like(z)*(0.1)**4#*(7.771611*10**(-16)) # Initial energy is 7.771611e-5 everywhere.
     #return np.where((z >= 0) & (z <= 0.5), 1.0**4, 0.1**4)
    
 # Flux data
@@ -19,7 +19,7 @@ def initial_F(z):
     #return exact_F(z,0.0)
 # Temperature data
 def initial_T(z):
-    return np.ones_like(z)*0.1
+    return np.ones_like(z)*(0.1)#(1.6667*10**(-4)) # Initial temperature is 1.6667e-3 everywhere.
     #return np.where((z >= 0) & (z <= 0.5),  1.0, 0.1)
 
 def initial_rho(z,mu):
@@ -31,10 +31,10 @@ def sigma(T):
     return 1.0/T**3 # Opacity for Marshak wave problem.
 if __name__ == "__main__":
     # Final time of the simulation
-    Final_Time = 2.0    # Physical parameters
+    Final_Time = 10.0    # Physical parameters
     print(Final_Time)
-    epsilon    = 1.0#
-    Cv         = 0.1#296.30
+    epsilon    = 0.01#
+    Cv         = 100
     T_incoming = 1.0
     # Phase space parametersç
     N_mu       = 10       # Nuber of discrete ordinates.
