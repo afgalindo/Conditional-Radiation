@@ -5,6 +5,10 @@
 *.png
 *.dat
 *.xlsx
+*.jpg
+*.npz
+*.pdf
+*.tex
 ## Ignore the following files:
 
 __pycache__/

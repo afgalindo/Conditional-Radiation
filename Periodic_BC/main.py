@@ -46,10 +46,9 @@ def initial_T(z):
 def sigma(T):
     #return np.ones_like(T)*1.0
     return np.zeros_like(T) # Opacity is zero for testing purposes.
-    #return 1.0/T**3 # Opacity for Marshak wave problem.
 if __name__ == "__main__":
     # Final time of the simulation
-    Final_Time = 10.0
+    Final_Time = 0.1
     # Physical parameters
     epsilon    = 1.0
     Cv         = 1.0

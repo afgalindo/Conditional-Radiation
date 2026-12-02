@@ -59,10 +59,9 @@ class Kinetic:
         start = timer()
         while self.current_time < self.Final_Time:
             dt = self.time_integration.compute_dt(self.T,self.current_time, self.Final_Time)
-            self.rho, self.Er, self.F, self.T, self.bc = self.time_integration.Full_Iterative_Bacward_Euler(self.rho,self.Er,self.F,self.T,self.bc,dt)
-            #self.rho, self.Er, self.F, self.T, self.bc = self.time_integration.Full_Iterative_Midpoint(self.rho,self.Er,self.F,self.T,self.bc,dt)
-           
+            self.rho, self.Er, self.F, self.T, self.bc = self.time_integration.Full_Iterative_Bacward_Euler(self.rho,self.Er,self.F,self.T,self.bc,dt)           
             self.current_time += dt
             print(f"Current time: {self.current_time:.4f}") 
+            print("POllo")
         end = timer()
         print(f"Simulation completed in {end - start:.2f} seconds.")      

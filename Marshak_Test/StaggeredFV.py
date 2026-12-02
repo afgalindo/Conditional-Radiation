@@ -72,12 +72,25 @@ class StaggeredFV:
     #===================================================
     # Slope-limited gradients.
     #===================================================
+        #===================================================
+    # Slope-limited gradients.
+    #===================================================
+    @staticmethod
+    def limited_extrapolation_Er(a, b):
+        """a = boundary cell, b = next cell inward.
+        Linear extrapolation a + (a-b)/2 to the boundary face, with the slope
+        limited relative to a, so the result is always in [a/2, 3a/2]."""
+        d   = a - b
+        phi = 1.0 if abs(d) <= abs(a) else abs(a)/abs(d)
+        return a + 0.5*phi*d
+
     @staticmethod
     def minmod(a, b):
         """Two-argument minmod: smaller-magnitude value if a,b share sign, else 0."""
         same_sign = (a * b) > 0
         return np.where(same_sign, np.where(np.abs(a) < np.abs(b), a, b), 0.0)
-
+    
+    
     def grad_int_limited(self, W, W_L, W_R):
         """Same as grad_int, but interior face-gradients are minmod-limited
         against their immediate left/right neighboring face-gradients."""
@@ -90,9 +103,51 @@ class StaggeredFV:
             limited[1:-1] = self.minmod(self.minmod(center, left), right)
         return limited
 
+    def grad_cell_limited(self, W, W_L, W_R, theta=2.0, rel_tol=1e-8, return_mask=False):
+            """Cell-centred limited slope of W, generalized minmod family:
+
+                s_lim = minmod(s, theta*D-, theta*D+),   1 <= theta <= 2,
+
+            with s = (D- + D+)/2 the central slope and D-, D+ the one-sided differences
+            (boundary cells use the boundary value at half a cell distance).
+
+            Activation criterion: the limiter acts only in "troubled" cells, where the
+            limited slope differs from the central one,
+                |s_lim - s| > rel_tol * max(|s|, |D+| + |D-|)
+            i.e. where |s| > theta*min(|D-|,|D+|) or D-, D+ have opposite signs.
+            Everywhere else the central slope s is returned unchanged. The test is relative,
+            so it works for W ~ 1e-15.
+                theta = 2 : monotonized central (MC) limiter; troubled cells are only those
+                            where D-, D+ differ by more than a factor 3, or extrema.
+                theta = 1 : classical minmod, minmod(D-, D+); troubled wherever W is not
+                            locally linear (most restrictive member of the family).
+            For W > 0 the limited slope satisfies |s_lim|*dz/W <= theta (2*theta in the
+            boundary cells).
+
+            return_mask=True also returns the boolean array of troubled cells (diagnostics).
+            """
+            if not (1.0 <= theta <= 2.0):
+                raise ValueError(f"theta must be in [1, 2], got {theta}")
+            dz = self.dz
+            Dm = np.empty_like(W)
+            Dp = np.empty_like(W)
+            Dm[1:]  = (W[1:] - W[:-1]) / dz
+            Dm[0]   = 2.0 * (W[0] - W_L) / dz
+            Dp[:-1] = (W[1:] - W[:-1]) / dz
+            Dp[-1]  = 2.0 * (W_R - W[-1]) / dz
+            s     = 0.5 * (Dm + Dp)                                        # central slope
+            s_lim = self.minmod(self.minmod(s, theta * Dp), theta * Dm)    # limited slope
+            troubled = np.abs(s_lim - s) > rel_tol * np.maximum(np.abs(s), np.abs(Dp) + np.abs(Dm))
+            slope = np.where(troubled, s_lim, s)                           # limit only troubled cells
+            return (slope, troubled) if return_mask else slope
+
+
     #===================================================
     # Other functionality here.
     #===================================================
     def L2_norm_center(self, V):
          norm = np.sqrt(np.sum(V**2)*self.dz)
          return norm
+
+
+  

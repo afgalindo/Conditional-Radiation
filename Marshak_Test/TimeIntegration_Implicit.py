@@ -15,6 +15,7 @@ class TimeIntegration_Implicit:
         self.mesh         = mesh 
         self.Nz           = mesh.Nz
         self.N_faces      = mesh.N_faces
+        self.z            = self.mesh.z_cell
         self.idz          = self.mesh.idz
         self.z_cell_ext   = self.mesh.z_cell_ext
         self.dz           = self.mesh.dz
@@ -26,12 +27,12 @@ class TimeIntegration_Implicit:
         self.T_0          = T_initial
         self.D_E          = self.staggered_fv.D_faces/self.eps
         self.nonlinear_solver_tol = 1e-12
-        self.abs_tol              = 1e-6 
+        self.abs_tol              = 1e-12 
     def make_BC(self, rho_L, rho_R, E_L, E_R, F_L, F_R, Edd_L, Edd_R):
             return SimpleNamespace(rho_L=rho_L, rho_R=rho_R, E_L=E_L, E_R=E_R,
                                 F_L=F_L, F_R=F_R, Edd_L=Edd_L, Edd_R=Edd_R)
     def compute_dt(self,T,current_time, Time):
-       sig_max = np.max(self.sigma(T))
+       #sig_max = np.max(self.sigma(self.z,T))
        dt = self.dz**2
        if current_time + dt > Time:
            dt = Time - current_time
@@ -51,10 +52,11 @@ class TimeIntegration_Implicit:
         return rho
     def construct_sparse_M_D(self, Edd, T, dt):
         idz            = np.arange(self.Nz)
-        sigma_T        = self.sigma(T)
+        sigma_T        = self.sigma(self.z, T)
         idz_faces      = np.arange(self.N_faces)
         sigma_half     = np.zeros(self.N_faces)
-        sigma_half[1:-1] = 2.0/(1/sigma_T[:-1]+1/sigma_T[1:])
+        #sigma_half[1:-1] = 0.5*(sigma_T[:-1]+sigma_T[1:]) # Regular average
+        sigma_half[1:-1] = 2.0/(1/sigma_T[:-1]+1/sigma_T[1:]) #Harmonic mean
         row_E  = idz
         col_E  = idz
         data_E = 1.0 / dt + sigma_T/ self.eps**2
@@ -73,7 +75,7 @@ class TimeIntegration_Implicit:
         D_F      = self.staggered_fv.Construct_D_weight(Edd)/self.eps
         return M_E, M_F, M_T, D_F
     def construct_sparse_dB(self, T_old, dt):
-        sigma_T  = self.sigma(T_old)
+        sigma_T  = self.sigma(self.z, T_old)
         row_dB  = range(self.Nz)
         col_dB  = range(self.Nz)
         data_dB = 4*sigma_T*T_old**3/self.eps**2
@@ -94,7 +96,7 @@ class TimeIntegration_Implicit:
         q_F[-1]   = F_R
         return q_F
     def solve_T(self, M_T, E_new, T_old, q_T,dt):
-        sigma_T = self.sigma(T_old)
+        sigma_T = self.sigma(self.z, T_old)
         rhs     = M_T @ E_new + q_T
         equation = lambda T: self.Cv * T / dt + sigma_T * T**4 / self.eps**2 - rhs
         jacobian = lambda T: self.Cv / dt + 4 * sigma_T * T**3 / self.eps**2
@@ -105,7 +107,7 @@ class TimeIntegration_Implicit:
         M_F_inv  = sparse.diags(1.0 / M_F.diagonal(),  format='csr')
         dB_P_inv = sparse.diags(1.0 / dB_P.diagonal(), format='csr')
         S   = M_E - self.D_E @ M_F_inv @ D_F - dB @ dB_P_inv @ M_T
-        sigma_T   = self.sigma(T_old)
+        sigma_T   = self.sigma(self.z, T_old)
         rhs = (q_E+sigma_T*T_old**4/self.eps**2) - self.D_E @ M_F_inv @ q_F + dB @ dB_P_inv @ (q_T-(self.Cv*T_old/dt+sigma_T*T_old**4/self.eps**2))
         E_new = spsolve(S, rhs)
         F_new = M_F_inv @ (q_F - D_F @ E_new)
@@ -138,11 +140,12 @@ class TimeIntegration_Implicit:
         L        = self.mesh.interval_length
         z_cell   = self.mesh.z_cell
         z_face   = self.mesh.z_face
-        dErdz    = self.staggered_fv.grad_int_limited(Er, bc.E_L, bc.E_R)
+        #dErdz    = self.staggered_fv.grad_int_limited(Er, bc.E_L, bc.E_R)   # minmod-limited face gradients
+        #dErdz_ = np.interp(z_cell, z_face, dErdz)                        # to cell centres
+        dErdz_ = self.staggered_fv.grad_cell_limited(Er, bc.E_L, bc.E_R)   # PATCH 1: stalls at T^-3 fronts
         dEdd_Erdz= self.staggered_fv.grad_int(Edd*Er, bc.Edd_L*bc.E_L, bc.Edd_R*bc.E_R)
         dFdz     = self.staggered_fv.grad_face(F)          
-        sig_     = self.sigma(T_old)
-        dErdz_   = np.interp(z_cell, z_face,dErdz)
+        sig_     = self.sigma(self.z,T_old)
         dEdd_Erdz_ = np.interp(z_cell, z_face,dEdd_Erdz)
         Er_tim_eps= self.eps*Er
         for m in range(self.N_mu):
@@ -164,43 +167,20 @@ class TimeIntegration_Implicit:
             Sigma_2 = (0.5*sig_*T**4/self.eps+1.5*self.mu[m]*(dEdd_Erdz_-self.mu[m]*dFdz))/Er_tim_eps
             rho_next[m,:]= (rho_[m, :]+dt*Sigma_2)/(1.0-dt*Sigma_1)
         return rho_next
-    def Compute_MW_BC(self, rho):
-            rho_pl = 1.5*rho[:,0]  - 0.5*rho[:,1]
-            rho_mr = 1.5*rho[:,-1] - 0.5*rho[:,-2]
-            I, J = self.quadrature.integrate_negative_angle(rho_pl)
-            K, L = self.quadrature.integrate_positive_angle(rho_mr)
-            denl  = 1.0-I+1.5*J
-            E_pl = (0.5*self.T_in**4)*(I-1.5*J-0.75)/denl
-            E_ml = 0.5*self.T_in**4
-            E_L = E_pl+E_ml
-            F_pl = (self.T_in**4)*(-0.25*I+0.625*J+0.25)/denl
-            F_ml = 0.25*self.T_in**4
-            F_L= F_pl+F_ml
-            denr = 1-K-1.5*L
-            E_mr = (0.5*self.T_0**4)*(K+1.5*L-0.75)/denr
-            E_pr = 0.5*self.T_0**4
-            E_R = E_mr+E_pr
-            F_mr = (self.T_0**4)*(0.25*K+0.625*L-0.25)/denr
-            F_pr = -0.25*self.T_0**4
-            F_R = F_mr+F_pr
-            rho_L = np.zeros(self.N_mu)
-            rho_R = np.zeros(self.N_mu)
-            for m in range(self.N_mu):
-                if self.mu[m] >= 0:
-                    rho_L[m] = 0.5*(self.T_in**4-3*self.mu[m]*F_L)/E_L
-                else:
-                    rho_R[m] = 0.5*(self.T_0**4-3*self.mu[m]*F_R)/E_R
-            Edd_L  = self.quadrature.Eddington_Factor_Boundary(rho_L,rho_pl)
-            Edd_R = self.quadrature.Eddington_Factor_Boundary(rho_mr,rho_R)
-            bc_new = self.make_BC(rho_L,rho_R,E_L,E_R,F_L,F_R,Edd_L,Edd_R)
-            return bc_new
-    def Compute_MW_BC_Alternative(self, rho, Er):
+    
+    def Compute_MW_BC(self, rho, Er):
         rho_pl = 1.5*rho[:,0]  - 0.5*rho[:,1]
         rho_mr = 1.5*rho[:,-1] - 0.5*rho[:,-2]
+        #rho_pl  = rho[:,0]
+        #rho_mr  = rho[:,-1]
         I, J = self.quadrature.integrate_negative_angle(rho_pl)
         K, L = self.quadrature.integrate_positive_angle(rho_mr)
-        Er_pl = 1.5*Er[0]  - 0.5*Er[1]
-        Er_mr = 1.5*Er[-1] - 0.5*Er[-2]
+        #Er_pl = 1.5*Er[0]  - 0.5*Er[1]
+        #Er_mr = 1.5*Er[-1] - 0.5*Er[-2]
+        Er_pl = self.staggered_fv.limited_extrapolation_Er(Er[0], Er[1])
+        Er_mr = self.staggered_fv.limited_extrapolation_Er(Er[-1], Er[-2])
+        #Er_pl = Er[0]
+        #Er_mr = Er[-1]
         F_L = 2.0*Er_pl*J + 0.5*self.T_in**4
         E_L = Er_pl*(I - 1.5*J) + 0.125*self.T_in**4
         F_R = 2.0*Er_mr*L - 0.5*self.T_0**4
@@ -212,8 +192,8 @@ class TimeIntegration_Implicit:
                 rho_L[m] = 0.5*(self.T_in**4-3*self.mu[m]*F_L)/E_L
             else:
                 rho_R[m] = 0.5*(self.T_0**4-3*self.mu[m]*F_R)/E_R
-        Edd_L  = self.quadrature.Eddington_Factor_Boundary(rho_L,rho_pl)
-        Edd_R = self.quadrature.Eddington_Factor_Boundary(rho_mr,rho_R)
+        Edd_L  = self.quadrature.Eddington_Factor_Boundary(rho_L,(Er_pl)*rho_pl/E_L)
+        Edd_R = self.quadrature.Eddington_Factor_Boundary((Er_mr)*rho_mr/E_R,rho_R)
         bc_new = self.make_BC(rho_L,rho_R,E_L,E_R,F_L,F_R,Edd_L,Edd_R)
         return bc_new
     def Full_Iterative_Bacward_Euler(self, rho, Er, F, T, bc, dt):
@@ -232,8 +212,7 @@ class TimeIntegration_Implicit:
             Er_new, F_new, T_new = self.Backward_Euler_moment_temperature(Edd_old, Er_old, T_old, q_E, q_F, q_T, dt)
             rho_new = self.Semi_Lagrangian_Implicit(rho, Edd_old, Er_new, F_new, T_new, T_old, dt,bc_old)
             rho_new = self.Invariance_Conservation(rho_new, rho)
-            #bc_new   = self.Compute_MW_BC(rho_new)
-            bc_new  = self.Compute_MW_BC_Alternative(rho_new, Er_new)
+            bc_new  = self.Compute_MW_BC(rho_new, Er_new)
             Indicator = self.Compute_Indicator(rho_new, Er_new, T_new, rho_old, Er_old, T_old)
             if it == 1:
                 res_0 = Indicator
@@ -249,20 +228,4 @@ class TimeIntegration_Implicit:
         F_next   = F_new
         T_next   = T_new
         bc_next  = bc_new
-        return rho_next, Er_next, F_next, T_next, bc_next
-    def Full_Iterative_Midpoint(self, rho, Er, F, T, bc, dt):
-        dt_half = 0.5*dt
-        rho_new, Er_new, F_new, T_new, bc_new = self.Full_Iterative_Bacward_Euler(rho,Er,F,T,bc,dt_half)
-        Er_next        = 2.0*Er_new - Er
-        F_next         = 2.0*F_new -  F
-        T_next         = 2.0*T_new - T
-        rho_next       = 2.0*rho_new - rho
-        bc_next        = self.make_BC(2.0*bc_new.rho_L-bc.rho_L,
-                                      2.0*bc_new.rho_R-bc.rho_R,
-                                      2.0*bc_new.E_L-bc.E_L,
-                                      2.0*bc_new.E_R-bc.E_R,
-                                      2.0*bc_new.F_L-bc.F_L,
-                                      2.0*bc_new.F_R-bc.F_R,
-                                      2.0*bc_new.Edd_L-bc.Edd_L,
-                                      2.0*bc_new.Edd_R-bc.Edd_R)
         return rho_next, Er_next, F_next, T_next, bc_next

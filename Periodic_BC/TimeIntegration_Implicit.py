@@ -28,11 +28,12 @@ class TimeIntegration_Implicit:
         # Matrices required for Backward Euler Implicit Time Integration
         self.D_E          = self.staggered_fv.D_faces/self.eps  # Derivative matrix for the energy equation.  
         # Tolerance for nonlinear solvers
-        self.nonlinear_solver_tol = 1e-3
-        self.abs_tol              = 1e-3 # To unstuck the solver.
+        self.nonlinear_solver_tol = 1e-12
+        self.abs_tol              = 1e-12 # To unstuck the solver.
     def compute_dt(self, T, current_time, Time):
        #sig_min = np.min(self.sigma(T))
        dt = 0.1*self.dz**2#*sig_min  
+       print("pollito",dt)
        if current_time + dt > Time:
            dt = Time - current_time
        return dt
@@ -55,49 +56,63 @@ class TimeIntegration_Implicit:
         dL        = self.quadrature.Project_Residual(dL)
         rho       = rho_prev+dL
         return rho
-
-    def Semi_Lagrangian_Evol(self, rho, Edd, Er, F, T ,dt):
+    
+    #==================================================
+    def Semi_Lagrangian_Implicit_Cubic(self, rho, Edd, Er, F, T, T_old ,dt):
         """
-        Solves rho_t + mu*rho_z = Source
-        rho: matrix of shape (N_mu, N_cells + 2*Ng)
+        Solves rho_t + mu*rho_z = Source. Implicitly.
+        Note: This is for periodic BC.
+        rho: matrix of shape (N_mu, N_z)
+ 
+        Departure-point interpolation uses a PERIODIC CUBIC SPLINE, not
+        linear interpolation (np.interp). Diagnosed directly: with
+        dt~0.1*dz^2, the per-step characteristic displacement mu*dt is a
+        tiny fraction of dz, and repeating LINEAR interpolation over the
+        resulting large number of small sub-steps accumulates a genuine
+        O(dz) numerical-diffusion error (a well-known semi-Lagrangian
+        pitfall), degrading the observed convergence rate from 2 down to 1
+        once enough steps have been taken (confirmed: 2nd order at
+        Final_Time=0.05, degraded to ~1st order at Final_Time=1.0, same
+        dz's, same dt~dz^2 rule -- only the number of accumulated steps
+        differs). Cubic spline interpolation has a higher-order local error
+        (O(dz^4) pointwise vs O(dz^2) for linear) that should stay
+        negligible even after many accumulated steps.
         """
         rho_next = np.zeros_like(rho)
+        rho_     = np.zeros_like(rho) # The values of rho at the departure point.
+        L                 = self.mesh.interval_length
         # We want to update the interior cells
         z_cell            = self.mesh.z_cell
         z_face            = self.mesh.z_face
-        L                 = self.mesh.interval_length
+        # Computing quantities to compute the Source term.
         dErdz             = self.staggered_fv.grad_int(Er)
         dEdd_Erdz         = self.staggered_fv.grad_int(Edd*Er)
-        dFdz              = self.staggered_fv.grad_face(F)  
-        # Extended quantities periodically
-        
+        dFdz              = self.staggered_fv.grad_face(F)          
+        sig_       = self.sigma(T_old)
+        dErdz_     = np.interp(z_cell, z_face,dErdz)
+        dEdd_Erdz_ = np.interp(z_cell, z_face,dEdd_Erdz)
+        # Useful value here
+        Er_tim_eps= self.eps*Er
+        # Periodic x-grid for the cubic spline: append the first cell center
+        # shifted by one full period L, so the spline sees one complete,
+        # closed period (matching the closed-loop periodic BC).
+        z_cell_periodic = np.append(z_cell, z_cell[0] + L)
         for m in range(self.N_mu):
             # Velocity is mu[m] / epsilon (if you are solving the epsilon-scaled eqn)
             velocity = self.mu[m] / self.eps 
             z_departure = (z_cell- velocity * dt) % L # This assumes that the left point is zero.
-            # 3. Interpolate from the old rho at z_star
-            # We use the full z_cell and the row rho[m,:] to interpolate
-            rho_next[m,:] = np.interp(z_departure, self.z_cell_ext, np.take(rho[m,:],self.idz,mode= "wrap")) # Periodic Extension
-            Er_           = np.interp(z_departure, self.z_cell_ext, np.take(Er,self.idz,mode="wrap"))        # Periodic Extension
-            T_            = np.interp(z_departure, self.z_cell_ext, np.take(T,self.idz,mode="wrap"))         # Periodic Extension
-            sig_       = self.sigma(T_)
-            dErdz_     = np.interp(z_departure, z_face,dErdz)
-            dEdd_Erdz_ = np.interp(z_departure, z_face,dEdd_Erdz)
-            dF_dz_     = np.interp(z_departure, self.z_cell_ext, np.take(dFdz,self.idz,mode="wrap"))
-
-            source     = sig_*T_**4*(0.5-rho_next[m,:])/self.eps
-            source     += rho_next[m,:]*(dF_dz_-self.mu[m]*dErdz_)
-            source     += 1.5*self.mu[m]*(dEdd_Erdz_-self.mu[m]*dF_dz_)   
-            source     /= (self.eps*Er_)
-
-            rho_next[m,:] += dt*source
-
-        # Invariants conservation step
-        rho_next = self.Invariance_Conservation(rho_next,rho)
+            # Periodic cubic spline interpolation from the old rho at the
+            # departure points (replaces linear np.interp -- see docstring).
+            rho_periodic = np.append(rho[m, :], rho[m, 0])
+            cs_rho = CubicSpline(z_cell_periodic, rho_periodic, bc_type='periodic')
+            rho_[m, :] = cs_rho(z_departure)
+            
+            Sigma_1 = ((dFdz-self.mu[m]*dErdz_)-sig_*T**4/self.eps)/Er_tim_eps
+            Sigma_2 = (0.5*sig_*T**4/self.eps+1.5*self.mu[m]*(dEdd_Erdz_-self.mu[m]*dFdz))/Er_tim_eps
+            
+            rho_next[m,:]= (rho_[m, :]+dt*Sigma_2)/(1.0-dt*Sigma_1)
+       
         return rho_next
-    
-        #==================================================
-
     def construct_sparse_M_D(self, Edd, T, dt):
         """
         Construct the sparse block matrices:
@@ -116,8 +131,8 @@ class TimeIntegration_Implicit:
         sigma_T        = self.sigma(T)
         idz_faces      = np.arange(self.N_faces)
         # Periodic boundary condition assumed below.
-        sigma_half     = 0.5*(sigma_T[idz_faces % self.Nz]+sigma_T[(idz_faces-1)%self.Nz]) #Normal average here.
-        #sigma_half      = 2.0/(1/sigma_T[idz_faces % self.Nz]+1/sigma_T[(idz_faces-1)%self.Nz]) # Harmonic average fancier.
+        #sigma_half     = 0.5*(sigma_T[idz_faces % self.Nz]+sigma_T[(idz_faces-1)%self.Nz]) #Normal average here.
+        sigma_half      = 2.0/(1/sigma_T[idz_faces % self.Nz]+1/sigma_T[(idz_faces-1)%self.Nz]) # Harmonic average fancier.
         #====================================
         " Construct M_E"
         #=====================================
@@ -186,24 +201,7 @@ class TimeIntegration_Implicit:
         return T_new  
 
 
-    # def solve_T(self, M_T, E_new, T_old, q_T, dt):
 
-    #     sigma_T = self.sigma(T_old)
-    #     rhs = M_T @ E_new + q_T
-
-    #     T_new = np.empty_like(T_old)
-    #     for j in range(self.Nz):
-    #         s = sigma_T[j]
-    #         r = rhs[j]
-    #         g = lambda T: self.Cv*T/dt + s*T**4/self.eps**2 - r
-
-    #         lo, hi = 1e-12, max(T_old[j], 1.0)
-    #         while g(hi) < 0:
-    #             hi *= 2.0
-    #             if hi > 1e8:
-    #                 raise RuntimeError(f"Could not bracket root at cell {j}, rhs={r}, sigma={s}")
-    #         T_new[j] = brentq(g, lo, hi, xtol=self.nonlinear_solver_tol)
-    #     return T_new 
     # The sources have to be given. 
     def moment_temp_iteration(self, M_E, M_F, M_T, D_F,T_old, q_E, q_F, q_T,dt):
         dB, dB_P = self.construct_sparse_dB(T_old, dt)

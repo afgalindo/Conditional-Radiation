@@ -22,4 +22,7 @@ class Mesh:
         z_cell  = z_face[:-1] + 0.5*self.dz # Center points of the cells.
         z_cell_ext   = np.concatenate(([self.left_boundary - dz_half], z_cell, [self.right_boundary + dz_half])) # This is used to handle BC in SL
         return z_cell, z_face, z_cell_ext
-  
+
+    def Integral_Space(self, F):
+        """Computes the integral of a cell-centered quantity $F$ over the spatial domain"""
+        return np.sum(F) * self.dz
